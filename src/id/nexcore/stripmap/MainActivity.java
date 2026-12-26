@@ -1108,7 +1108,7 @@ public class MainActivity extends Activity {
         box.addView(toggleRow);
         if (volumeFormulaOpen) {
             StringBuilder rumus = new StringBuilder();
-            for (String line : Volume.formulaLines())
+            for (String line : Volume.formulaLines(r))
                 rumus.append(line).append("\n\n");
             box.addView(tv(rumus.toString().trim(), 12, false, 0xFF546E5A));
         }
@@ -2664,7 +2664,7 @@ public class MainActivity extends Activity {
         for (String line : Volume.resultLines(project, vr))
             sb.append(csvCell(line)).append("\n");
         sb.append("RUMUS;KOEFISIEN;SUMBER\n");
-        for (String line : Volume.formulaLines())
+        for (String line : Volume.formulaLines(vr))
             sb.append(csvCell(line)).append("\n");
         return sb.toString();
     }

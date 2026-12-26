@@ -472,7 +472,7 @@ public final class ExportPlan {
                     + "(pakai override manual).", width, scale));
         out.add(conclusionBlock(r, scale));
         out.add(subheadBlock("Rumus & Koefisien", scale));
-        for (String line : Volume.formulaLines())
+        for (String line : Volume.formulaLines(r))
             out.add(textBlock(10, line, width, scale));
         return out;
     }

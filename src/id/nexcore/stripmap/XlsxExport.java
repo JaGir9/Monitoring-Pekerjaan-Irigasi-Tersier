@@ -927,7 +927,7 @@ public final class XlsxExport {
                 + ":$G$" + excLast + ")";
     }
 
-    // ---------- Sheet Volume (v2.5: + HASIL AKHIR berumus) ----------
+    // ---------- Sheet Volume (v2.6: HASIL AKHIR material, zak ROUNDUP) ----------
     private static final int VOL_EXTRA_ROWS = 15;
 
     /**
@@ -981,11 +981,10 @@ public final class XlsxExport {
         int matSemenAc = matSection + 7, matSemenTot = matSection + 8;
         int matZak = matSection + 9;
         int hasilSection = matZak + 2;
-        int hasilPas = hasilSection + 1, hasilPles = hasilSection + 2;
-        int hasilAc = hasilSection + 3, hasilBatu = hasilSection + 4;
-        int hasilPasir = hasilSection + 5, hasilSemen = hasilSection + 6;
-        int hasilZak = hasilSection + 7;
-        int koefSection = hasilZak + 2;
+        int hasilBatu = hasilSection + 1, hasilPasir = hasilSection + 2;
+        int hasilSemen = hasilSection + 3, hasilZak = hasilSection + 4;
+        int hasilPles = hasilSection + 5, hasilAc = hasilSection + 6;
+        int koefSection = hasilAc + 2;
         int kBatu = koefSection + 1, kSemenPas = koefSection + 2;
         int kPasirPas = koefSection + 3, kSemenPles = koefSection + 4;
         int kPasirPles = koefSection + 5, kSemenAc = koefSection + 6;
@@ -1211,32 +1210,30 @@ public final class XlsxExport {
         valueRow(s, st, matSemenTot, "Semen total (kg)",
                 "$D$" + matSemenPas + "+$D$" + matSemenPles + "+$D$" + matSemenAc,
                 semenTot, "Semen pasangan + plesteran + acian.");
-        valueRow(s, st, matZak, "Semen total (zak 50 kg)",
-                "$D$" + matSemenTot + "/50", semenTot / Volume.KG_PER_ZAK,
-                "Semen total kg dibagi 50 kg per zak.");
+        valueRow(s, st, matZak, "Semen total (zak, dibulatkan ke atas)",
+                "ROUNDUP($D$" + matSemenTot + "/50,0)", Volume.zakBulat(semenTot),
+                "Semen kg / 50 kg, dibulatkan ke atas zak utuh.");
 
-        // --- HASIL AKHIR (kesimpulan berumus, v2.5) ---
+        // --- HASIL AKHIR (v2.6: tanpa Volume Pasangan Batu) ---
         sectionRow(s, st, hasilSection, "HASIL AKHIR");
-        valueRow(s, st, hasilPas, "Volume Pasangan Batu (m3)",
-                "$F$" + volPas, pasTot, "Kiri + kanan dari tabel volume di atas.");
-        valueRow(s, st, hasilPles, "Volume Plesteran (m2)",
-                "$F$" + volPles, plesTot, "Kiri + kanan, dalam + atas.");
-        valueRow(s, st, hasilAc, "Volume Acian (m2)",
-                "$F$" + volAc, acTot, "Kiri + kanan, dalam + atas.");
         valueRow(s, st, hasilBatu, "Volume Batu (m3)",
                 "$D$" + matBatu, pasTot * Volume.KOEF_BATU_PER_M3,
-                "Material terpakai pasangan batu 1:4.");
+                "Dari pasangan batu x 1,200 (material terpakai 1:4).");
         valueRow(s, st, hasilPasir, "Volume Pasir (m3)",
                 "$D$" + matPasirTot,
                 pasTot * Volume.KOEF_PASIR_PASANGAN
                         + plesTot * Volume.KOEF_PASIR_PLESTER,
-                "Pasir pasangan + pasir plesteran.");
+                "Pasir pasangan + pasir plesteran (acian tanpa pasir).");
         valueRow(s, st, hasilSemen, "Volume Semen (kg)",
                 "$D$" + matSemenTot, semenTot,
-                "Semen pasangan + plesteran + acian.");
-        valueRow(s, st, hasilZak, "Volume Semen (zak 50 kg)",
-                "$D$" + hasilSemen + "/50", semenTot / Volume.KG_PER_ZAK,
-                "Volume semen kg dibagi 50 kg per zak.");
+                "Semen pasangan + semen plesteran + semen acian.");
+        valueRow(s, st, hasilZak, "Volume Semen (zak, dibulatkan ke atas)",
+                "ROUNDUP($D$" + hasilSemen + "/50,0)", Volume.zakBulat(semenTot),
+                "Kg / 50 kg per zak, dibulatkan ke atas zak utuh.");
+        valueRow(s, st, hasilPles, "Volume Plesteran (m2)",
+                "$F$" + volPles, plesTot, "Kiri + kanan, dalam + atas.");
+        valueRow(s, st, hasilAc, "Volume Acian (m2)",
+                "$F$" + volAc, acTot, "Kiri + kanan, dalam + atas.");
 
         // --- Koefisien ---
         sectionRow(s, st, koefSection, "Koefisien Material Terpakai");
@@ -1268,6 +1265,20 @@ public final class XlsxExport {
                 + "rentang STA. Isi kolom Override manual untuk menyamakan panjang aplikasi.",
                 st.warn()));
         s.merge(rr, 1, rr + 1, 11);
+        s.rowHeights.put(rr, 30.0);
+        rr += 2;
+        // Detail pembulatan semen berumus, baris paling bawah.
+        Volume.Result rrHasil = new Volume.Result();
+        rrHasil.semenTotalKg = semenTot;
+        rrHasil.semenTotalZak = semenTot / Volume.KG_PER_ZAK;
+        rrHasil.semenZakBulat = Volume.zakBulat(semenTot);
+        s.put(rr, 1, Cell.formulaText(
+                "\"Pembulatan semen: \"&TEXT($D$" + hasilSemen
+                        + ",\"#,##0.0\")&\" kg / 50 kg = \"&TEXT($D$" + hasilSemen
+                        + "/50,\"0.000\")&\" zak, dibulatkan ke atas menjadi \""
+                        + "&$D$" + hasilZak + "&\" zak.\"",
+                Volume.semenRoundingLine(rrHasil), st.formulaText()));
+        s.merge(rr, 1, rr, 11);
         s.rowHeights.put(rr, 30.0);
         return s;
     }

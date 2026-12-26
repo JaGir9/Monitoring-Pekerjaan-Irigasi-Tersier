@@ -5,8 +5,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Volume terpasang (v2.5 tampilan rapi: tabel Kiri/Kanan/Total +
- * kotak HASIL AKHIR; hitungan sama sejak v2.3), logika murni tanpa Android.
+ * Volume terpasang (v2.6 HASIL AKHIR material: batu, pasir, semen zak
+ * dibulatkan ke atas, plesteran, acian; hitungan sama sejak v2.3), logika murni tanpa Android.
  *
  * Titik ukur STA ditambah bertahap dan DIGABUNG dengan titik lama:
  * rata-rata tiap dimensi dihitung dari SEMUA titik yang ada, jadi
@@ -89,7 +89,8 @@ public final class Volume {
         public double semenPlester;      // kg
         public double semenAcian;        // kg
         public double semenTotalKg;      // kg
-        public double semenTotalZak;     // zak 50 kg
+        public double semenTotalZak;     // zak 50 kg persis (kg/50)
+        public long semenZakBulat;       // zak utuh dibulatkan ke atas
 
         public boolean hasPoints() { return pointCount > 0; }
     }
@@ -210,7 +211,14 @@ public final class Volume {
         r.semenAcian = r.acianTotal * KOEF_SEMEN_ACIAN;
         r.semenTotalKg = r.semenPasangan + r.semenPlester + r.semenAcian;
         r.semenTotalZak = r.semenTotalKg / KG_PER_ZAK;
+        r.semenZakBulat = zakBulat(r.semenTotalKg);
         return r;
+    }
+
+    /** Zak utuh dibulatkan KE ATAS: 14,09/14,1/14,7 -> 15; tepat 15 -> 15; 0 -> 0. */
+    public static long zakBulat(double semenKg) {
+        if (!(semenKg > 0)) return 0;
+        return (long) Math.ceil(semenKg / KG_PER_ZAK - 1e-9);
     }
 
     // ---------- Parsing dimensi ----------
@@ -439,16 +447,27 @@ public final class Volume {
     }
 
     /**
-     * Kotak kesimpulan HASIL AKHIR di paling akhir: label | nilai total |
-     * rincian kecil. Urutan persis maksud pengguna: volume pasangan batu,
-     * plesteran, acian, lalu volume batu, pasir, semen + totalnya.
+     * Kotak kesimpulan HASIL AKHIR (v2.6): TANPA Volume Pasangan Batu
+     * (itu rincian di tabel Kiri/Kanan/Total di atas). Urutan Ryan:
+     * Volume Batu, Volume Pasir, Volume Semen, Volume Plesteran,
+     * Volume Acian, rincian terpakai terpisah jelas per komponen.
+     * Semen zak utuh dibulatkan ke atas; detail persisnya baris
+     * terakhir Rumus & Koefisien.
      */
     public static List<String[]> conclusionRows(Result r) {
         List<String[]> rows = new ArrayList<>();
-        rows.add(new String[]{"Volume Pasangan Batu",
-                fmtVol(r.pasanganTotal) + " m3",
-                "kiri " + fmtVol(r.pasanganLeft) + " + kanan "
-                        + fmtVol(r.pasanganRight) + " m3"});
+        rows.add(new String[]{"Volume Batu",
+                fmtVol(r.batu) + " m3",
+                "dari pasangan batu " + fmtVol(r.pasanganTotal) + " m3 x 1,200"});
+        rows.add(new String[]{"Volume Pasir",
+                fmtVol(r.pasirTotal) + " m3",
+                "pasangan " + fmtVol(r.pasirPasangan) + " + plesteran "
+                        + fmtVol(r.pasirPlester) + " m3 (acian tanpa pasir)"});
+        rows.add(new String[]{"Volume Semen",
+                fmtKg(r.semenTotalKg) + " kg = " + r.semenZakBulat + " zak",
+                "pasangan " + fmtKg(r.semenPasangan) + " + plesteran "
+                        + fmtKg(r.semenPlester) + " + acian "
+                        + fmtKg(r.semenAcian) + " kg"});
         rows.add(new String[]{"Volume Plesteran",
                 fmtArea(r.plesterTotal) + " m2",
                 "kiri " + fmtArea(r.plesterLeft) + " + kanan "
@@ -457,19 +476,6 @@ public final class Volume {
                 fmtArea(r.acianTotal) + " m2",
                 "kiri " + fmtArea(r.acianLeft) + " + kanan "
                         + fmtArea(r.acianRight) + " m2"});
-        rows.add(new String[]{"Volume Batu",
-                fmtVol(r.batu) + " m3",
-                "pasangan " + fmtVol(r.pasanganTotal) + " m3 x 1,200"});
-        rows.add(new String[]{"Volume Pasir",
-                fmtVol(r.pasirTotal) + " m3",
-                "pasangan " + fmtVol(r.pasirPasangan) + " + plesteran "
-                        + fmtVol(r.pasirPlester) + " m3"});
-        rows.add(new String[]{"Volume Semen",
-                fmtKg(r.semenTotalKg) + " kg (" + fmtZak(r.semenTotalZak)
-                        + " zak 50 kg)",
-                "pasangan " + fmtKg(r.semenPasangan) + " + plesteran "
-                        + fmtKg(r.semenPlester) + " + acian "
-                        + fmtKg(r.semenAcian) + " kg"});
         return rows;
     }
 
@@ -495,8 +501,20 @@ public final class Volume {
         return out;
     }
 
+    /** Detail pembulatan semen, baris PALING BAWAH Rumus & Koefisien. */
+    public static String semenRoundingLine(Result r) {
+        return "Pembulatan semen: " + fmtKg(r.semenTotalKg) + " kg / 50 kg = "
+                + fmtZak(r.semenTotalZak) + " zak, dibulatkan ke atas menjadi "
+                + r.semenZakBulat + " zak.";
+    }
+
     /** Rumus + koefisien + sumber ringkas, sama di UI dan semua ekspor. */
     public static List<String> formulaLines() {
+        return formulaLines(null);
+    }
+
+    /** Sama, ditambah detail pembulatan semen sebagai baris terakhir. */
+    public static List<String> formulaLines(Result r) {
         List<String> out = new ArrayList<>();
         out.add("Rumus: rata-rata tiap dimensi dari semua titik ukur STA. "
                 + "Pasangan kiri (m3) = (rata a1 + rata b1) / 2 x (rata H + rata t) "
@@ -514,6 +532,7 @@ public final class Volume {
                 + "plesteran, acian, maupun material.");
         out.add(SOURCE + " Hanya volume terpasang; material masuk / sisa stok "
                 + "tidak dihitung.");
+        if (r != null) out.add(semenRoundingLine(r));
         return out;
     }
 
@@ -532,7 +551,7 @@ public final class Volume {
         }
         for (String line : resultLines(p, r)) sb.append(line).append("\n");
         sb.append("Rumus & Koefisien\n");
-        for (String line : formulaLines()) sb.append(line).append("\n");
+        for (String line : formulaLines(r)) sb.append(line).append("\n");
         return sb.toString();
     }
 }

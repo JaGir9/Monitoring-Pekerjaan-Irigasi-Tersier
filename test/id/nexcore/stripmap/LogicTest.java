@@ -1437,21 +1437,41 @@ public class LogicTest {
                         && close(rRapi.pasanganLeft + rRapi.pasanganRight,
                                 rRapi.pasanganTotal));
         java.util.List<String[]> akhir = Volume.conclusionRows(rRapi);
-        check("v2.5 HASIL AKHIR urutan pasangan plester acian batu pasir semen",
-                akhir.size() == 6
-                        && akhir.get(0)[0].equals("Volume Pasangan Batu")
-                        && akhir.get(1)[0].equals("Volume Plesteran")
-                        && akhir.get(2)[0].equals("Volume Acian")
-                        && akhir.get(3)[0].equals("Volume Batu")
-                        && akhir.get(4)[0].equals("Volume Pasir")
-                        && akhir.get(5)[0].equals("Volume Semen"));
-        check("v2.5 kesimpulan pasir dan semen jumlah komponennya",
-                close(rRapi.pasirPasangan + rRapi.pasirPlester, rRapi.pasirTotal)
-                        && akhir.get(4)[1].equals(Volume.fmtVol(rRapi.pasirTotal) + " m3")
+        check("v2.6 HASIL AKHIR tanpa pasangan batu urutan batu pasir semen plester acian",
+                akhir.size() == 5
+                        && akhir.get(0)[0].equals("Volume Batu")
+                        && akhir.get(1)[0].equals("Volume Pasir")
+                        && akhir.get(2)[0].equals("Volume Semen")
+                        && akhir.get(3)[0].equals("Volume Plesteran")
+                        && akhir.get(4)[0].equals("Volume Acian")
+                        && akhir.stream().noneMatch(row -> row[0].equals("Volume Pasangan Batu")));
+        check("v2.6 rincian batu pasir semen plester acian terpisah jumlah total",
+                akhir.get(0)[2].contains("dari pasangan batu")
+                        && akhir.get(0)[2].contains("x 1,200")
+                        && close(rRapi.pasirPasangan + rRapi.pasirPlester, rRapi.pasirTotal)
+                        && akhir.get(1)[1].equals(Volume.fmtVol(rRapi.pasirTotal) + " m3")
+                        && akhir.get(1)[2].contains("pasangan") && akhir.get(1)[2].contains("plesteran")
+                        && akhir.get(1)[2].contains("acian tanpa pasir")
                         && close(rRapi.semenPasangan + rRapi.semenPlester
                                 + rRapi.semenAcian, rRapi.semenTotalKg)
-                        && akhir.get(5)[1].contains(Volume.fmtKg(rRapi.semenTotalKg) + " kg")
-                        && akhir.get(5)[1].contains("zak 50 kg"));
+                        && akhir.get(2)[2].contains("pasangan") && akhir.get(2)[2].contains("plesteran")
+                        && akhir.get(2)[2].contains("acian")
+                        && akhir.get(3)[2].contains("kiri") && akhir.get(4)[2].contains("kanan"));
+        check("v2.6 semen zak dibulatkan ke atas contoh Ryan tepat utuh dan nol",
+                Volume.zakBulat(14.09 * 50) == 15 && Volume.zakBulat(14.1 * 50) == 15
+                        && Volume.zakBulat(14.7 * 50) == 15
+                        && Volume.zakBulat(15.0 * 50) == 15
+                        && Volume.zakBulat(0) == 0
+                        && Volume.zakBulat(14156.2) == 284
+                        && akhir.get(2)[1].equals(Volume.fmtKg(rRapi.semenTotalKg)
+                                + " kg = " + rRapi.semenZakBulat + " zak"));
+        java.util.List<String> rumus26 = Volume.formulaLines(rRapi);
+        check("v2.6 detail pembulatan semen baris paling bawah rumus koefisien",
+                rumus26.get(rumus26.size() - 1).startsWith("Pembulatan semen: ")
+                        && rumus26.get(rumus26.size() - 1).contains("/ 50 kg = ")
+                        && rumus26.get(rumus26.size() - 1).contains("dibulatkan ke atas menjadi "
+                                + rRapi.semenZakBulat + " zak.")
+                        && Volume.detailText(volPas).trim().endsWith(rumus26.get(rumus26.size() - 1)));
         String detailRapi = Volume.detailText(volPas);
         check("v2.5 teks detail HASIL AKHIR sebelum Rumus dan Koefisien ringkas",
                 detailRapi.indexOf("HASIL AKHIR") > 0
@@ -1472,11 +1492,13 @@ public class LogicTest {
         check("v2.5 blok ekspor rata-rata tabel kesimpulan rumus berurutan",
                 adaRata && adaTabel && adaAkhir && idxTabel < idxAkhir
                         && idxAkhir < idxRumus);
-        check("v2.5 xlsx HASIL AKHIR berumus volume pasangan pasir semen",
+        check("v2.6 xlsx HASIL AKHIR material zak ROUNDUP detail pembulatan",
                 xlsxVol.contains("HASIL AKHIR")
-                        && xlsxVol.contains("Volume Pasangan Batu (m3)")
+                        && xlsxVol.contains("Volume Batu (m3)")
                         && xlsxVol.contains("Volume Pasir (m3)")
-                        && xlsxVol.contains("Volume Semen (zak 50 kg)"));
+                        && xlsxVol.contains("Volume Semen (zak, dibulatkan ke atas)")
+                        && xlsxVol.contains("ROUNDUP(")
+                        && xlsxVol.contains("Pembulatan semen: "));
         check("v2.5 hitungan tidak berubah dari v2.4",
                 close(rRapi.pasanganTotal, rp.pasanganTotal)
                         && close(rRapi.pasirTotal, rp.pasirTotal)
