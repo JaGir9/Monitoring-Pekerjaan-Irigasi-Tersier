@@ -1283,12 +1283,17 @@ public class LogicTest {
                 pngVol[0] == 1800 && pngLengkap[1] > pngMon[1]
                         && pngLengkap[1] > pngVol[1] && pngVol[1] > 700);
         String blokVol = "";
-        for (ExportPlan.Block b : ExportPlan.volumeBlocks(volPas, ExportPlan.CONTENT_W, 1f))
-            blokVol += b.title + " " + String.join(" ", b.lines) + "\n";
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(volPas, ExportPlan.CONTENT_W, 1f)) {
+            blokVol += b.title + " " + b.subtitle + " "
+                    + String.join(" ", b.lines) + "\n";
+            for (String[] row : b.rows)
+                blokVol += String.join(" ", row) + "\n";
+        }
         check("v2.3 blok volume memuat titik rata-rata volume material rumus sumber",
                 blokVol.contains("Volume Terpasang") && blokVol.contains("STA 0+025")
                         && blokVol.contains("Rata-rata dari 1 titik")
-                        && blokVol.contains("Material terpakai")
+                        && blokVol.contains("HASIL AKHIR")
+                        && blokVol.contains("Volume Pasir")
                         && blokVol.contains("AHSP Kementerian PUPR"));
         // PDF halaman volume, titik banyak lanjut halaman, tidak meluber.
         Model.Project volBanyak = proyekVolume();
@@ -1385,8 +1390,8 @@ public class LogicTest {
         volTahap.points.add(tp1); volTahap.points.add(tp2);
         check("v2.4 label tahap tampil di baris titik dan STA otomatis",
                 Volume.pointLine(tp1, 0).contains("STA 0+010")
-                        && Volume.pointLine(tp1, 0).contains("Tahap: Plesteran")
-                        && Volume.pointLine(tp2, 1).contains("Tahap: Acian"));
+                        && Volume.pointLine(tp1, 0).contains("Plesteran")
+                        && Volume.pointLine(tp2, 1).contains("Acian"));
         check("v2.4 rata-rata tetap gabung semua tahap",
                 close(Volume.compute(volTahap).avgA1, 0.31)
                         && Volume.compute(volTahap).pointCount == 2);
@@ -1411,7 +1416,71 @@ public class LogicTest {
                         && xlsxVol.contains("Tahap titik"));
         check("v2.4 teks detail volume STA otomatis dan tahap",
                 Volume.detailText(volTahap).contains("STA 0+010")
-                        && Volume.detailText(volTahap).contains("Tahap: Plesteran"));
+                        && Volume.detailText(volTahap).contains("Plesteran"));
+
+        // v2.5 tampilan volume rapi: format, tabel, HASIL AKHIR.
+        check("v2.5 format angka Indonesia desimal tetap sejajar",
+                Volume.fmtDec(47255.415, 1).equals("47.255,4")
+                        && Volume.fmtArea(160).equals("160,00")
+                        && Volume.fmtVol(279.885).equals("279,885")
+                        && Volume.fmtZak(945.108).equals("945,108")
+                        && Volume.fmtDim(0.3).equals("0,300"));
+        Volume.Result rRapi = Volume.compute(volPas);
+        java.util.List<String[]> tabel = Volume.tableRows(volPas, rRapi);
+        check("v2.5 tabel hasil kepala Kiri Kanan Total dan 6 baris hasil",
+                tabel.size() == 7 && tabel.get(0)[1].equals("Kiri")
+                        && tabel.get(0)[2].equals("Kanan")
+                        && tabel.get(0)[3].equals("Total")
+                        && tabel.get(2)[0].contains("Volume Pasangan Batu"));
+        check("v2.5 tabel volume pasangan kiri+kanan=total tampil",
+                tabel.get(2)[3].equals(Volume.fmtVol(rRapi.pasanganTotal))
+                        && close(rRapi.pasanganLeft + rRapi.pasanganRight,
+                                rRapi.pasanganTotal));
+        java.util.List<String[]> akhir = Volume.conclusionRows(rRapi);
+        check("v2.5 HASIL AKHIR urutan pasangan plester acian batu pasir semen",
+                akhir.size() == 6
+                        && akhir.get(0)[0].equals("Volume Pasangan Batu")
+                        && akhir.get(1)[0].equals("Volume Plesteran")
+                        && akhir.get(2)[0].equals("Volume Acian")
+                        && akhir.get(3)[0].equals("Volume Batu")
+                        && akhir.get(4)[0].equals("Volume Pasir")
+                        && akhir.get(5)[0].equals("Volume Semen"));
+        check("v2.5 kesimpulan pasir dan semen jumlah komponennya",
+                close(rRapi.pasirPasangan + rRapi.pasirPlester, rRapi.pasirTotal)
+                        && akhir.get(4)[1].equals(Volume.fmtVol(rRapi.pasirTotal) + " m3")
+                        && close(rRapi.semenPasangan + rRapi.semenPlester
+                                + rRapi.semenAcian, rRapi.semenTotalKg)
+                        && akhir.get(5)[1].contains(Volume.fmtKg(rRapi.semenTotalKg) + " kg")
+                        && akhir.get(5)[1].contains("zak 50 kg"));
+        String detailRapi = Volume.detailText(volPas);
+        check("v2.5 teks detail HASIL AKHIR sebelum Rumus dan Koefisien ringkas",
+                detailRapi.indexOf("HASIL AKHIR") > 0
+                        && detailRapi.indexOf("HASIL AKHIR")
+                                < detailRapi.indexOf("Rumus & Koefisien")
+                        && detailRapi.contains("Volume Pasir:")
+                        && detailRapi.contains("Volume Semen:"));
+        boolean adaTabel = false, adaAkhir = false, adaRata = false;
+        int idxTabel = -1, idxAkhir = -1, idxRumus = -1, bi = 0;
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(
+                volPas, ExportPlan.CONTENT_W, 1f)) {
+            if (b.kind == ExportPlan.KIND_TABLE) { adaTabel = true; idxTabel = bi; }
+            if (b.kind == ExportPlan.KIND_CONCLUSION) { adaAkhir = true; idxAkhir = bi; }
+            if (b.kind == ExportPlan.KIND_AVERAGE) adaRata = true;
+            if (b.kind == ExportPlan.KIND_SUBHEAD) idxRumus = bi;
+            bi++;
+        }
+        check("v2.5 blok ekspor rata-rata tabel kesimpulan rumus berurutan",
+                adaRata && adaTabel && adaAkhir && idxTabel < idxAkhir
+                        && idxAkhir < idxRumus);
+        check("v2.5 xlsx HASIL AKHIR berumus volume pasangan pasir semen",
+                xlsxVol.contains("HASIL AKHIR")
+                        && xlsxVol.contains("Volume Pasangan Batu (m3)")
+                        && xlsxVol.contains("Volume Pasir (m3)")
+                        && xlsxVol.contains("Volume Semen (zak 50 kg)"));
+        check("v2.5 hitungan tidak berubah dari v2.4",
+                close(rRapi.pasanganTotal, rp.pasanganTotal)
+                        && close(rRapi.pasirTotal, rp.pasirTotal)
+                        && close(rRapi.semenTotalKg, rp.semenTotalKg));
 
         System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
         if (failed > 0) System.exit(1);

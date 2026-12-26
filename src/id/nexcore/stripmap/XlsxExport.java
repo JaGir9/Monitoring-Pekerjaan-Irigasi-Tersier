@@ -927,7 +927,7 @@ public final class XlsxExport {
                 + ":$G$" + excLast + ")";
     }
 
-    // ---------- Sheet Volume (v2.3) ----------
+    // ---------- Sheet Volume (v2.5: + HASIL AKHIR berumus) ----------
     private static final int VOL_EXTRA_ROWS = 15;
 
     /**
@@ -980,7 +980,12 @@ public final class XlsxExport {
         int matSemenPas = matSection + 5, matSemenPles = matSection + 6;
         int matSemenAc = matSection + 7, matSemenTot = matSection + 8;
         int matZak = matSection + 9;
-        int koefSection = matZak + 2;
+        int hasilSection = matZak + 2;
+        int hasilPas = hasilSection + 1, hasilPles = hasilSection + 2;
+        int hasilAc = hasilSection + 3, hasilBatu = hasilSection + 4;
+        int hasilPasir = hasilSection + 5, hasilSemen = hasilSection + 6;
+        int hasilZak = hasilSection + 7;
+        int koefSection = hasilZak + 2;
         int kBatu = koefSection + 1, kSemenPas = koefSection + 2;
         int kPasirPas = koefSection + 3, kSemenPles = koefSection + 4;
         int kPasirPles = koefSection + 5, kSemenAc = koefSection + 6;
@@ -1209,6 +1214,29 @@ public final class XlsxExport {
         valueRow(s, st, matZak, "Semen total (zak 50 kg)",
                 "$D$" + matSemenTot + "/50", semenTot / Volume.KG_PER_ZAK,
                 "Semen total kg dibagi 50 kg per zak.");
+
+        // --- HASIL AKHIR (kesimpulan berumus, v2.5) ---
+        sectionRow(s, st, hasilSection, "HASIL AKHIR");
+        valueRow(s, st, hasilPas, "Volume Pasangan Batu (m3)",
+                "$F$" + volPas, pasTot, "Kiri + kanan dari tabel volume di atas.");
+        valueRow(s, st, hasilPles, "Volume Plesteran (m2)",
+                "$F$" + volPles, plesTot, "Kiri + kanan, dalam + atas.");
+        valueRow(s, st, hasilAc, "Volume Acian (m2)",
+                "$F$" + volAc, acTot, "Kiri + kanan, dalam + atas.");
+        valueRow(s, st, hasilBatu, "Volume Batu (m3)",
+                "$D$" + matBatu, pasTot * Volume.KOEF_BATU_PER_M3,
+                "Material terpakai pasangan batu 1:4.");
+        valueRow(s, st, hasilPasir, "Volume Pasir (m3)",
+                "$D$" + matPasirTot,
+                pasTot * Volume.KOEF_PASIR_PASANGAN
+                        + plesTot * Volume.KOEF_PASIR_PLESTER,
+                "Pasir pasangan + pasir plesteran.");
+        valueRow(s, st, hasilSemen, "Volume Semen (kg)",
+                "$D$" + matSemenTot, semenTot,
+                "Semen pasangan + plesteran + acian.");
+        valueRow(s, st, hasilZak, "Volume Semen (zak 50 kg)",
+                "$D$" + hasilSemen + "/50", semenTot / Volume.KG_PER_ZAK,
+                "Volume semen kg dibagi 50 kg per zak.");
 
         // --- Koefisien ---
         sectionRow(s, st, koefSection, "Koefisien Material Terpakai");

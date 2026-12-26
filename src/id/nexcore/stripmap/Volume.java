@@ -5,7 +5,8 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Volume terpasang (v2.3), logika murni tanpa Android.
+ * Volume terpasang (v2.5 tampilan rapi: tabel Kiri/Kanan/Total +
+ * kotak HASIL AKHIR; hitungan sama sejak v2.3), logika murni tanpa Android.
  *
  * Titik ukur STA ditambah bertahap dan DIGABUNG dengan titik lama:
  * rata-rata tiap dimensi dihitung dari SEMUA titik yang ada, jadi
@@ -258,6 +259,38 @@ public final class Volume {
         return Logic.formatNumberId(v);
     }
 
+    /**
+     * Angka Indonesia dengan desimal tetap rapi sejajar di tabel:
+     * fmtDec(47255.415, 1) = "47.255,4", fmtDec(160, 2) = "160,00".
+     */
+    public static String fmtDec(double v, int decimals) {
+        double scale = Math.pow(10, decimals);
+        double rounded = Math.round(Math.abs(v) * scale) / scale;
+        long whole = (long) Math.floor(rounded + 1e-9);
+        String digits = String.valueOf(whole);
+        StringBuilder sb = new StringBuilder();
+        if (v < 0 && rounded > 0) sb.append('-');
+        for (int i = 0; i < digits.length(); i++) {
+            if (i > 0 && (digits.length() - i) % 3 == 0) sb.append('.');
+            sb.append(digits.charAt(i));
+        }
+        if (decimals > 0) {
+            String frac = String.format(Locale.US, "%." + decimals + "f",
+                    rounded - whole).substring(2);
+            sb.append(',').append(frac);
+        }
+        return sb.toString();
+    }
+
+    /** Volume m3: 3 desimal. Luas m2: 2. Panjang m: 2. Dimensi: 3. */
+    public static String fmtVol(double v) { return fmtDec(v, 3); }
+    public static String fmtArea(double v) { return fmtDec(v, 2); }
+    public static String fmtLen(double v) { return fmtDec(v, 2); }
+    public static String fmtDim(double v) { return fmtDec(v, 3); }
+    /** Semen kg 1 desimal, zak 3 desimal. */
+    public static String fmtKg(double v) { return fmtDec(v, 1); }
+    public static String fmtZak(double v) { return fmtDec(v, 3); }
+
     /** Dimensi isian untuk form: 0.308 -> "0,308", null -> "". */
     public static String dimText(Double v) {
         return v == null ? "" : fmt(v);
@@ -310,48 +343,138 @@ public final class Volume {
         return m.matches() ? m.group(1) : s;
     }
 
-    public static String pointLine(Model.MeasurePoint pt, int index) {
+    /** Judul satu titik: "1. STA 0+000 • 26-12-2026 • Plesteran". */
+    public static String pointTitle(Model.MeasurePoint pt, int index) {
+        return (index + 1) + ". " + displayPointName(pt.name, index)
+                + " \u2022 " + (pt.date == null || pt.date.isEmpty()
+                        ? "tanggal belum diisi" : Logic.formatDateId(pt.date))
+                + " \u2022 " + stageLabel(pt.stage);
+    }
+
+    /** Dimensi satu titik satu baris kecil: "a1 0,300 \u2022 a2 0,300 \u2022 ... m". */
+    public static String pointDims(Model.MeasurePoint pt) {
         StringBuilder sb = new StringBuilder();
-        sb.append(index + 1).append(". ");
-        sb.append(displayPointName(pt.name, index));
-        sb.append(" • Tahap: ").append(stageLabel(pt.stage));
-        sb.append(" • ").append(pt.date == null || pt.date.isEmpty()
-                ? "tanggal belum diisi" : Logic.formatDateId(pt.date));
-        sb.append("\n   a1 ").append(fmt(pt.a1)).append(" • a2 ").append(fmt(pt.a2))
-                .append(" • b1 ").append(fmt(pt.b1)).append(" • b2 ").append(fmt(pt.b2))
-                .append(" • H ").append(fmt(pt.h)).append(" • t ").append(fmt(pt.t));
+        sb.append("a1 ").append(fmtDim(pt.a1)).append(" \u2022 a2 ").append(fmtDim(pt.a2))
+                .append(" \u2022 b1 ").append(fmtDim(pt.b1))
+                .append(" \u2022 b2 ").append(fmtDim(pt.b2))
+                .append(" \u2022 H ").append(fmtDim(pt.h))
+                .append(" \u2022 t ").append(fmtDim(pt.t));
         if (pt.capB1 != null || pt.capB2 != null)
-            sb.append(" • B1 ").append(pt.capB1 == null ? "-" : fmt(pt.capB1))
-                    .append(" • B2 ").append(pt.capB2 == null ? "-" : fmt(pt.capB2));
+            sb.append(" \u2022 B1 ").append(pt.capB1 == null ? "-" : fmtDim(pt.capB1))
+                    .append(" \u2022 B2 ").append(pt.capB2 == null ? "-" : fmtDim(pt.capB2));
         sb.append(" m");
         return sb.toString();
+    }
+
+    public static String pointLine(Model.MeasurePoint pt, int index) {
+        return pointTitle(pt, index) + "\n   " + pointDims(pt);
+    }
+
+    /** Kotak rata-rata: baris label + baris nilai (a1 a2 b1 b2 H t [+B1 B2]). */
+    public static String[][] averageCells(Result r) {
+        boolean cap = r.avgCapB1 != null || r.avgCapB2 != null;
+        String[] labels = cap
+                ? new String[]{"a1", "a2", "b1", "b2", "H", "t", "B1*", "B2*"}
+                : new String[]{"a1", "a2", "b1", "b2", "H", "t"};
+        String[] values = cap
+                ? new String[]{fmtDim(r.avgA1), fmtDim(r.avgA2), fmtDim(r.avgB1),
+                        fmtDim(r.avgB2), fmtDim(r.avgH), fmtDim(r.avgT),
+                        r.avgCapB1 == null ? "-" : fmtDim(r.avgCapB1),
+                        r.avgCapB2 == null ? "-" : fmtDim(r.avgCapB2)}
+                : new String[]{fmtDim(r.avgA1), fmtDim(r.avgA2), fmtDim(r.avgB1),
+                        fmtDim(r.avgB2), fmtDim(r.avgH), fmtDim(r.avgT)};
+        return new String[][]{labels, values};
     }
 
     public static String averageLine(Result r) {
-        StringBuilder sb = new StringBuilder();
-        sb.append("Rata-rata dari ").append(r.pointCount).append(" titik ukur: ")
-                .append("a1 ").append(fmt(r.avgA1))
-                .append(" • a2 ").append(fmt(r.avgA2))
-                .append(" • b1 ").append(fmt(r.avgB1))
-                .append(" • b2 ").append(fmt(r.avgB2))
-                .append(" • H ").append(fmt(r.avgH))
-                .append(" • t ").append(fmt(r.avgT));
-        if (r.avgCapB1 != null || r.avgCapB2 != null)
-            sb.append(" • B1 ").append(r.avgCapB1 == null ? "-" : fmt(r.avgCapB1))
-                    .append(" • B2 ").append(r.avgCapB2 == null ? "-" : fmt(r.avgCapB2));
-        sb.append(" m");
-        return sb.toString();
+        String[][] c = averageCells(r);
+        StringBuilder sb = new StringBuilder("Rata-rata dari ")
+                .append(r.pointCount).append(" titik ukur: ");
+        for (int i = 0; i < c[0].length; i++) {
+            if (i > 0) sb.append(" \u2022 ");
+            sb.append(c[0][i]).append(' ').append(c[1][i]);
+        }
+        return sb.append(" m").toString();
     }
 
-    private static String lengthNote(double used, double auto, Double override) {
-        return fmt(used) + " m" + (override != null
-                ? " (manual; otomatis " + fmt(auto) + " m)" : " (otomatis)");
+    private static String lenCell(double used, Double override) {
+        return fmtLen(used) + (override != null ? " (manual)" : "");
     }
 
-    /** Baris hasil volume + material (tanpa daftar titik). */
-    public static List<String> resultLines(Model.Project p, Result r) {
+    /**
+     * Tabel hasil rapi kolom Hasil | Kiri | Kanan | Total.
+     * Baris pertama kepala tabel. Angka sejajar kanan saat digambar.
+     */
+    public static List<String[]> tableRows(Model.Project p, Result r) {
         Model.VolumeSettings s = p.volume == null
                 ? new Model.VolumeSettings() : p.volume;
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[]{"Hasil", "Kiri", "Kanan", "Total"});
+        rows.add(new String[]{"Pasangan Batu \u2014 panjang (m)",
+                lenCell(r.pasanganLenLeft, s.pasanganLeftOverride),
+                lenCell(r.pasanganLenRight, s.pasanganRightOverride),
+                fmtLen(r.pasanganLenLeft + r.pasanganLenRight)});
+        rows.add(new String[]{"Volume Pasangan Batu (m3)",
+                fmtVol(r.pasanganLeft), fmtVol(r.pasanganRight),
+                fmtVol(r.pasanganTotal)});
+        rows.add(new String[]{"Plesteran \u2014 panjang (m), tinggi "
+                        + heightModeLabel(s.plesterHeightMode) + " "
+                        + fmtDim(r.plesterHeight) + " m",
+                lenCell(r.plesterLenLeft, s.plesterLeftOverride),
+                lenCell(r.plesterLenRight, s.plesterRightOverride),
+                fmtLen(r.plesterLenLeft + r.plesterLenRight)});
+        rows.add(new String[]{"Luas Plesteran dalam + atas (m2)",
+                fmtArea(r.plesterLeft), fmtArea(r.plesterRight),
+                fmtArea(r.plesterTotal)});
+        rows.add(new String[]{"Acian \u2014 panjang (m), tinggi "
+                        + heightModeLabel(s.acianHeightMode) + " "
+                        + fmtDim(r.acianHeight) + " m",
+                lenCell(r.acianLenLeft, s.acianLeftOverride),
+                lenCell(r.acianLenRight, s.acianRightOverride),
+                fmtLen(r.acianLenLeft + r.acianLenRight)});
+        rows.add(new String[]{"Luas Acian dalam + atas (m2)",
+                fmtArea(r.acianLeft), fmtArea(r.acianRight),
+                fmtArea(r.acianTotal)});
+        return rows;
+    }
+
+    /**
+     * Kotak kesimpulan HASIL AKHIR di paling akhir: label | nilai total |
+     * rincian kecil. Urutan persis maksud pengguna: volume pasangan batu,
+     * plesteran, acian, lalu volume batu, pasir, semen + totalnya.
+     */
+    public static List<String[]> conclusionRows(Result r) {
+        List<String[]> rows = new ArrayList<>();
+        rows.add(new String[]{"Volume Pasangan Batu",
+                fmtVol(r.pasanganTotal) + " m3",
+                "kiri " + fmtVol(r.pasanganLeft) + " + kanan "
+                        + fmtVol(r.pasanganRight) + " m3"});
+        rows.add(new String[]{"Volume Plesteran",
+                fmtArea(r.plesterTotal) + " m2",
+                "kiri " + fmtArea(r.plesterLeft) + " + kanan "
+                        + fmtArea(r.plesterRight) + " m2"});
+        rows.add(new String[]{"Volume Acian",
+                fmtArea(r.acianTotal) + " m2",
+                "kiri " + fmtArea(r.acianLeft) + " + kanan "
+                        + fmtArea(r.acianRight) + " m2"});
+        rows.add(new String[]{"Volume Batu",
+                fmtVol(r.batu) + " m3",
+                "pasangan " + fmtVol(r.pasanganTotal) + " m3 x 1,200"});
+        rows.add(new String[]{"Volume Pasir",
+                fmtVol(r.pasirTotal) + " m3",
+                "pasangan " + fmtVol(r.pasirPasangan) + " + plesteran "
+                        + fmtVol(r.pasirPlester) + " m3"});
+        rows.add(new String[]{"Volume Semen",
+                fmtKg(r.semenTotalKg) + " kg (" + fmtZak(r.semenTotalZak)
+                        + " zak 50 kg)",
+                "pasangan " + fmtKg(r.semenPasangan) + " + plesteran "
+                        + fmtKg(r.semenPlester) + " + acian "
+                        + fmtKg(r.semenAcian) + " kg"});
+        return rows;
+    }
+
+    /** Baris hasil untuk teks/CSV: tabel ringkas + HASIL AKHIR. */
+    public static List<String> resultLines(Model.Project p, Result r) {
         List<String> out = new ArrayList<>();
         if (!r.hasPoints()) {
             out.add("Belum ada titik ukur STA. Ketuk + Titik Ukur STA untuk "
@@ -359,68 +482,38 @@ public final class Volume {
             return out;
         }
         out.add(averageLine(r));
-        out.add("Lebar atas pasangan rata: kiri " + fmt(r.topLeft)
-                + " m (dari a1) • kanan " + fmt(r.topRight) + " m (dari a2)"
-                + " • B1/B2 tercatat saja, tidak dipakai hitungan");
-        out.add("Pasangan Batu: panjang kiri "
-                + lengthNote(r.pasanganLenLeft, r.pasanganLenLeftAuto, s.pasanganLeftOverride)
-                + " • kanan "
-                + lengthNote(r.pasanganLenRight, r.pasanganLenRightAuto, s.pasanganRightOverride));
-        out.add("Volume Pasangan Batu: kiri " + fmt(r.pasanganLeft)
-                + " m3 • kanan " + fmt(r.pasanganRight)
-                + " m3 • total " + fmt(r.pasanganTotal) + " m3");
-        out.add("Plesteran (tinggi " + heightModeLabel(s.plesterHeightMode)
-                + " = " + fmt(r.plesterHeight) + " m): panjang kiri "
-                + lengthNote(r.plesterLenLeft, r.plesterLenLeftAuto, s.plesterLeftOverride)
-                + " • kanan "
-                + lengthNote(r.plesterLenRight, r.plesterLenRightAuto, s.plesterRightOverride));
-        out.add("Luas Plesteran (dalam + atas): kiri " + fmt(r.plesterLeft)
-                + " m2 • kanan " + fmt(r.plesterRight)
-                + " m2 • total " + fmt(r.plesterTotal) + " m2");
-        out.add("Acian (tinggi " + heightModeLabel(s.acianHeightMode)
-                + " = " + fmt(r.acianHeight) + " m): panjang kiri "
-                + lengthNote(r.acianLenLeft, r.acianLenLeftAuto, s.acianLeftOverride)
-                + " • kanan "
-                + lengthNote(r.acianLenRight, r.acianLenRightAuto, s.acianRightOverride));
-        out.add("Luas Acian (dalam + atas): kiri " + fmt(r.acianLeft)
-                + " m2 • kanan " + fmt(r.acianRight)
-                + " m2 • total " + fmt(r.acianTotal) + " m2");
+        for (String[] row : tableRows(p, r))
+            out.add(row[0] + " | Kiri " + row[1] + " | Kanan " + row[2]
+                    + " | Total " + row[3]);
         if (r.pasanganType == null || r.plesterType == null || r.acianType == null)
             out.add("Catatan: ada jenis Pasangan Batu/Plesteran/Acian yang "
                     + "tidak ditemukan, panjang otomatisnya 0 (pakai override manual).");
-        out.add("Material terpakai (volume terpasang saja):");
-        out.add("- Batu: " + fmt(r.batu) + " m3");
-        out.add("- Pasir: pasangan " + fmt(r.pasirPasangan) + " m3 + plesteran "
-                + fmt(r.pasirPlester) + " m3 = total " + fmt(r.pasirTotal) + " m3");
-        out.add("- Semen: pasangan " + fmt(r.semenPasangan) + " kg + plesteran "
-                + fmt(r.semenPlester) + " kg + acian " + fmt(r.semenAcian)
-                + " kg = total " + fmt(r.semenTotalKg) + " kg ("
-                + fmt(r.semenTotalZak) + " zak 50 kg)");
+        out.add("HASIL AKHIR");
+        for (String[] row : conclusionRows(r))
+            out.add(row[0] + ": " + row[1] + " (" + row[2] + ")");
+        out.add("Material terpakai di atas hanya dari volume terpasang.");
         return out;
     }
 
-    /** Rumus ringkas + koefisien + sumber, sama di UI dan semua ekspor. */
+    /** Rumus + koefisien + sumber ringkas, sama di UI dan semua ekspor. */
     public static List<String> formulaLines() {
         List<String> out = new ArrayList<>();
-        out.add("Rumus: rata-rata tiap dimensi dari semua titik ukur STA.");
-        out.add("Pasangan kiri (m3) = (rata a1 + rata b1) / 2 x (rata H + rata t) "
-                + "x panjang pasangan kiri; kanan memakai a2/b2.");
-        out.add("Plesteran/Acian (m2, dalam + atas) = (tinggi terpilih + "
-                + "lebar atas pasangan rata sisi) x panjang sisi itu; kiri "
-                + "memakai rata a1, kanan rata a2. Tinggi: H saja / H + t / "
-                + "manual, dipilih terpisah.");
+        out.add("Rumus: rata-rata tiap dimensi dari semua titik ukur STA. "
+                + "Pasangan kiri (m3) = (rata a1 + rata b1) / 2 x (rata H + rata t) "
+                + "x panjang kiri; kanan memakai a2/b2.");
+        out.add("Plesteran/Acian (m2, dalam + atas) = (tinggi terpilih + rata a1 "
+                + "kiri / rata a2 kanan) x panjang sisi. Tinggi: H saja / H + t / "
+                + "manual, dipilih terpisah. Panjang otomatis dari segmen per sisi "
+                + "(pengecualian mengurangi), bisa dioverride manual.");
+        out.add("Koefisien: pasangan batu 1:4 per m3 = batu 1,200 m3, semen "
+                + "163 kg, pasir 0,520 m3; plesteran 1:3 tebal 1,5 cm per m2 = "
+                + "semen 7,776 kg, pasir 0,023 m3; acian per m2 = semen 3,25 kg. "
+                + "Zak = 50 kg.");
         out.add("B1 = lebar bukaan atas saluran, B2 = lebar dasar saluran: "
-                + "dimensi tercatat opsional saja, tidak dipakai hitungan "
-                + "volume, plesteran, acian, maupun material.");
-        out.add("Panjang otomatis = segmen jenis itu per sisi (digabung, "
-                + "pengecualian yang mengenai jenis itu mengurangi); "
-                + "bisa dioverride manual per sisi.");
-        out.add("Koefisien material terpakai: pasangan batu 1:4 per m3 = batu "
-                + "1,200 m3, semen 163 kg, pasir 0,520 m3; plesteran 1:3 "
-                + "tebal 1,5 cm per m2 = semen 7,776 kg, pasir 0,023 m3; "
-                + "acian per m2 = semen 3,25 kg. Zak semen = 50 kg.");
-        out.add(SOURCE);
-        out.add("Hanya volume terpasang; material masuk / sisa stok tidak dihitung.");
+                + "tercatat opsional saja (B1*/B2*), tidak dipakai hitungan volume, "
+                + "plesteran, acian, maupun material.");
+        out.add(SOURCE + " Hanya volume terpasang; material masuk / sisa stok "
+                + "tidak dihitung.");
         return out;
     }
 
@@ -438,6 +531,7 @@ public final class Volume {
                 sb.append(pointLine(p.points.get(i), i)).append("\n");
         }
         for (String line : resultLines(p, r)) sb.append(line).append("\n");
+        sb.append("Rumus & Koefisien\n");
         for (String line : formulaLines()) sb.append(line).append("\n");
         return sb.toString();
     }

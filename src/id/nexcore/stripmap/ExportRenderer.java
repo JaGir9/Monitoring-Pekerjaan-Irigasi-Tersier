@@ -260,10 +260,10 @@ public final class ExportRenderer {
                 x, 52, paint(DARK_GREEN, 19f, true), w);
         Volume.Result r = Volume.compute(p);
         drawFitted(c, (p.locationShort().isEmpty() ? "" : p.locationShort() + " • ")
-                        + r.pointCount + " titik ukur STA • pasangan total "
-                        + Volume.fmt(r.pasanganTotal) + " m3 • plesteran "
-                        + Volume.fmt(r.plesterTotal) + " m2 • acian "
-                        + Volume.fmt(r.acianTotal) + " m2",
+                        + r.pointCount + " titik ukur STA \u2022 pasangan "
+                        + Volume.fmtVol(r.pasanganTotal) + " m3 \u2022 pasir "
+                        + Volume.fmtVol(r.pasirTotal) + " m3 \u2022 semen "
+                        + Volume.fmtKg(r.semenTotalKg) + " kg",
                 x, 70, paint(GREY, 9.5f, false), w);
         List<List<ExportPlan.Placed>> pages = ExportPlan.paginate(
                 ExportPlan.volumeBlocks(p, ExportPlan.CONTENT_W, 1f));
@@ -350,6 +350,112 @@ public final class ExportRenderer {
             line.setColor(BORDER);
             line.setStrokeWidth(Math.max(1f, scale));
             c.drawLine(x, y + 30 * scale, x + width, y + 30 * scale, line);
+        } else if (b.kind == ExportPlan.KIND_POINT) {
+            drawFitted(c, b.title, x + 14 * scale, y + 15 * scale,
+                    paint(INK, 11f * scale, true), width - 28 * scale);
+            drawFitted(c, b.subtitle, x + 14 * scale, y + 29 * scale,
+                    paint(GREY, 10f * scale, false), width - 28 * scale);
+            Paint sep = new Paint(Paint.ANTI_ALIAS_FLAG);
+            sep.setColor(BORDER);
+            sep.setStrokeWidth(Math.max(1f, scale));
+            c.drawLine(x + 14 * scale, y + b.height - 1 * scale,
+                    x + width - 14 * scale, y + b.height - 1 * scale, sep);
+        } else if (b.kind == ExportPlan.KIND_AVERAGE) {
+            float bx = x + 14 * scale, bw = width - 28 * scale;
+            Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bg.setStyle(Paint.Style.FILL);
+            bg.setColor(0xFFE8F0E9);
+            c.drawRoundRect(new RectF(bx, y + 4 * scale, bx + bw,
+                    y + b.height - 4 * scale), 8 * scale, 8 * scale, bg);
+            drawFitted(c, b.title, bx + 12 * scale, y + 19 * scale,
+                    paint(DARK_GREEN, 11f * scale, true), bw - 24 * scale);
+            if (b.rows.size() >= 2) {
+                int cols = b.rows.get(0).length;
+                float colW = bw / cols;
+                for (int i = 0; i < cols; i++) {
+                    float cx = bx + colW * i + colW / 2f;
+                    Paint lp = paint(GREY, 10f * scale, true);
+                    c.drawText(b.rows.get(0)[i],
+                            cx - lp.measureText(b.rows.get(0)[i]) / 2f,
+                            y + 36 * scale, lp);
+                    Paint vp = paint(INK, 11.5f * scale, true);
+                    c.drawText(b.rows.get(1)[i],
+                            cx - vp.measureText(b.rows.get(1)[i]) / 2f,
+                            y + 51 * scale, vp);
+                }
+            }
+        } else if (b.kind == ExportPlan.KIND_TABLE) {
+            float bx = x + 14 * scale, bw = width - 28 * scale;
+            float labelW = bw * 0.46f;
+            float numW = (bw - labelW) / 3f;
+            float rowH = 19f * scale;
+            for (int i = 0; i < b.rows.size(); i++) {
+                String[] row = b.rows.get(i);
+                float ry = y + 5 * scale + i * rowH;
+                if (i == 0) {
+                    Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    bg.setStyle(Paint.Style.FILL);
+                    bg.setColor(DARK_GREEN);
+                    c.drawRoundRect(new RectF(bx, ry, bx + bw, ry + rowH),
+                            6 * scale, 6 * scale, bg);
+                } else if (i % 2 == 0) {
+                    Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    bg.setStyle(Paint.Style.FILL);
+                    bg.setColor(0xFFF0F4F0);
+                    c.drawRect(new RectF(bx, ry, bx + bw, ry + rowH), bg);
+                }
+                boolean totalRow = i > 0 && row[0].startsWith("Volume")
+                        || i > 0 && row[0].startsWith("Luas");
+                Paint lp = paint(i == 0 ? Color.WHITE : INK,
+                        10.5f * scale, i == 0 || totalRow);
+                drawFitted(c, row[0], bx + 10 * scale, ry + 13.5f * scale,
+                        lp, labelW - 14 * scale);
+                for (int col = 1; col < 4 && col < row.length; col++) {
+                    Paint np = paint(i == 0 ? Color.WHITE : INK,
+                            10.5f * scale, i == 0 || col == 3);
+                    float right = bx + labelW + numW * col - 10 * scale;
+                    drawFitted(c, row[col],
+                            right - np.measureText(row[col]),
+                            ry + 13.5f * scale, np, numW - 12 * scale);
+                }
+            }
+        } else if (b.kind == ExportPlan.KIND_CONCLUSION) {
+            float bx = x + 14 * scale, bw = width - 28 * scale;
+            Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+            bg.setStyle(Paint.Style.FILL);
+            bg.setColor(0xFF1B3A24);
+            c.drawRoundRect(new RectF(bx, y + 4 * scale, bx + bw,
+                    y + b.height - 4 * scale), 10 * scale, 10 * scale, bg);
+            c.drawText(b.title, bx + 14 * scale, y + 24 * scale,
+                    paint(0xFFFFD54F, 13f * scale, true));
+            float rowH = 21f * scale;
+            for (int i = 0; i < b.rows.size(); i++) {
+                String[] row = b.rows.get(i);
+                float ry = y + 30 * scale + i * rowH;
+                Paint lp = paint(Color.WHITE, 11f * scale, false);
+                drawFitted(c, row[0], bx + 14 * scale, ry + 14 * scale,
+                        lp, bw * 0.30f);
+                Paint vp = paint(Color.WHITE, 12f * scale, true);
+                float right = bx + bw - 14 * scale;
+                drawFitted(c, row[1], right - vp.measureText(row[1]),
+                        ry + 14 * scale, vp, bw * 0.34f);
+                if (row.length > 2) {
+                    Paint dp = paint(0xFFC8D8CC, 9.5f * scale, false);
+                    float dx = bx + bw * 0.33f;
+                    drawFitted(c, row[2], dx, ry + 14 * scale, dp,
+                            bx + bw * 0.63f - dx);
+                }
+                if (i + 1 < b.rows.size()) {
+                    Paint sep = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    sep.setColor(0x33FFFFFF);
+                    sep.setStrokeWidth(Math.max(1f, scale));
+                    c.drawLine(bx + 14 * scale, ry + rowH - 2 * scale,
+                            bx + bw - 14 * scale, ry + rowH - 2 * scale, sep);
+                }
+            }
+        } else if (b.kind == ExportPlan.KIND_SUBHEAD) {
+            drawFitted(c, b.title, x + 14 * scale, y + 17 * scale,
+                    paint(DARK_GREEN, 11.5f * scale, true), width - 28 * scale);
         } else if (b.kind == ExportPlan.KIND_TEXT) {
             Paint pnt = paint(b.warn ? 0xFFB71C1C : INK,
                     ExportPlan.TEXT_SIZE * scale, b.warn);

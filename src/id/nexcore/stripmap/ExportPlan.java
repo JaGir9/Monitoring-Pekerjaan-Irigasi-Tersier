@@ -29,6 +29,16 @@ public final class ExportPlan {
     public static final int KIND_LINE = 4;
     /** Baris teks polos terbungkus (detail volume), tanpa swatch. */
     public static final int KIND_TEXT = 5;
+    /** Satu titik ukur ringkas: judul tebal + dimensi kecil (v2.5). */
+    public static final int KIND_POINT = 6;
+    /** Kotak rata-rata dimensi: label di atas, nilai di bawah (v2.5). */
+    public static final int KIND_AVERAGE = 7;
+    /** Tabel hasil Kiri | Kanan | Total, angka sejajar kanan (v2.5). */
+    public static final int KIND_TABLE = 8;
+    /** Kotak kesimpulan HASIL AKHIR menonjol di paling akhir (v2.5). */
+    public static final int KIND_CONCLUSION = 9;
+    /** Judul kecil di dalam kartu, mis. "Rumus & Koefisien" (v2.5). */
+    public static final int KIND_SUBHEAD = 10;
 
     // Pilihan gambar PNG ekspor (v2.3).
     public static final int PNG_MONITORING = 0;
@@ -41,6 +51,8 @@ public final class ExportPlan {
         public String title = "";
         public String subtitle = "";
         public List<String> lines = new ArrayList<>();
+        /** Baris tabel/kesimpulan/rata-rata (v2.5). */
+        public List<String[]> rows = new ArrayList<>();
         public int color = 0xFF607D8B;
         public double persen = -1; // <0 = tanpa progress bar
         public boolean warn = false;
@@ -338,7 +350,9 @@ public final class ExportPlan {
                 pages.add(page);
                 page = new ArrayList<>();
                 y = 0;
-                if (b.kind == KIND_ENTRY && b.cardId >= 0) {
+                if ((b.kind == KIND_ENTRY || b.kind == KIND_TEXT || b.kind == KIND_POINT
+                        || b.kind == KIND_TABLE || b.kind == KIND_CONCLUSION)
+                        && b.cardId >= 0) {
                     // Lanjutan kartu: kepala pengulang dari kartu asalnya.
                     Block head = continuationHeader(blocks, b.cardId);
                     if (head != null) {
@@ -381,10 +395,58 @@ public final class ExportPlan {
         return b;
     }
 
+    private static Block pointBlock(Model.MeasurePoint pt, int index, float scale) {
+        Block b = new Block();
+        b.kind = KIND_POINT;
+        b.cardId = 10;
+        b.title = Volume.pointTitle(pt, index);
+        b.subtitle = Volume.pointDims(pt);
+        b.height = 34f * scale;
+        return b;
+    }
+
+    private static Block averageBlock(Volume.Result r, float scale) {
+        Block b = new Block();
+        b.kind = KIND_AVERAGE;
+        b.cardId = 10;
+        b.title = "Rata-rata dari " + r.pointCount + " titik ukur (m)";
+        for (String[] row : Volume.averageCells(r)) b.rows.add(row);
+        b.height = 58f * scale;
+        return b;
+    }
+
+    private static Block tableBlock(Model.Project p, Volume.Result r, float scale) {
+        Block b = new Block();
+        b.kind = KIND_TABLE;
+        b.cardId = 10;
+        b.rows = Volume.tableRows(p, r);
+        b.height = (b.rows.size() * 19f + 10f) * scale;
+        return b;
+    }
+
+    private static Block conclusionBlock(Volume.Result r, float scale) {
+        Block b = new Block();
+        b.kind = KIND_CONCLUSION;
+        b.cardId = 10;
+        b.title = "HASIL AKHIR";
+        b.rows = Volume.conclusionRows(r);
+        b.height = (30f + b.rows.size() * 21f + 10f) * scale;
+        return b;
+    }
+
+    private static Block subheadBlock(String title, float scale) {
+        Block b = new Block();
+        b.kind = KIND_SUBHEAD;
+        b.cardId = 10;
+        b.title = title;
+        b.height = 24f * scale;
+        return b;
+    }
+
     /**
-     * Blok detail Volume Terpasang (v2.3): daftar titik ukur + tanggal +
-     * dimensi, rata-rata, volume kiri/kanan/total, material, rumus,
-     * koefisien, sumber. Dipakai halaman PDF volume dan PNG
+     * Blok Volume Terpasang rapi (v2.5): kepala ringkas, titik ringkas,
+     * kotak rata-rata, tabel Kiri/Kanan/Total, kotak HASIL AKHIR paling
+     * akhir, lalu Rumus & Koefisien kecil. Dipakai PDF dan PNG
      * Volume/Lengkap; pagination memecahnya bila titiknya banyak.
      */
     public static List<Block> volumeBlocks(Model.Project p, float width, float scale) {
@@ -392,16 +454,24 @@ public final class ExportPlan {
         Volume.Result r = Volume.compute(p);
         out.add(cardHeader(10, "Volume Terpasang",
                 r.hasPoints()
-                        ? r.pointCount + " titik ukur STA digabung rata-rata • "
-                                + "hanya volume terpasang, tanpa material masuk/sisa"
-                        : "Belum ada titik ukur STA • volume terpasang 0",
+                        ? r.pointCount + " titik ukur STA digabung rata-rata"
+                        : "Belum ada titik ukur STA \u2022 volume terpasang 0",
                 width, scale));
-        if (p.points != null && !p.points.isEmpty()) {
-            for (int i = 0; i < p.points.size(); i++)
-                out.add(textBlock(10, Volume.pointLine(p.points.get(i), i), width, scale));
+        if (!r.hasPoints()) {
+            out.add(textBlock(10, "Tambahkan titik ukur STA (a1, a2, b1, b2, H, t) "
+                    + "untuk mulai menghitung volume terpasang.", width, scale));
+            return out;
         }
-        for (String line : Volume.resultLines(p, r))
-            out.add(textBlock(10, line, width, scale));
+        for (int i = 0; i < p.points.size(); i++)
+            out.add(pointBlock(p.points.get(i), i, scale));
+        out.add(averageBlock(r, scale));
+        out.add(tableBlock(p, r, scale));
+        if (r.pasanganType == null || r.plesterType == null || r.acianType == null)
+            out.add(textBlock(10, "Catatan: ada jenis Pasangan Batu/Plesteran/Acian "
+                    + "yang tidak ditemukan, panjang otomatisnya 0 "
+                    + "(pakai override manual).", width, scale));
+        out.add(conclusionBlock(r, scale));
+        out.add(subheadBlock("Rumus & Koefisien", scale));
         for (String line : Volume.formulaLines())
             out.add(textBlock(10, line, width, scale));
         return out;

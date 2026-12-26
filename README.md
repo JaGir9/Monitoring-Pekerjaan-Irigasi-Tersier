@@ -91,6 +91,15 @@ sudah tersimpan.
     semen 7,776 kg, pasir 0,023 m3; acian per m2 = semen 3,25 kg.
     Total batu, pasir, dan semen (kg dan zak 50 kg) ditampilkan.
     Sumber koefisien: AHSP Kementerian PUPR / SNI.
+  - Tampilan hasil rapi (v2.5): titik ringkas per baris, kotak
+    rata-rata dimensi, tabel hasil kolom **Kiri | Kanan | Total**
+    (angka sejajar kanan, pemisah ribuan Indonesia), lalu kotak
+    kesimpulan **HASIL AKHIR** di paling akhir berisi Volume Pasangan
+    Batu, Volume Plesteran, Volume Acian, Volume Batu, Volume Pasir,
+    dan Volume Semen (kg + zak) beserta rincian komponennya. Rumus,
+    koefisien, dan sumber tampil ringkas di bawahnya (di aplikasi
+    bisa dilipat). Berlaku sama di aplikasi, PNG Volume/Lengkap, PDF,
+    teks/CSV, dan bagian HASIL AKHIR berumus di sheet Volume Excel.
   - Belum ada titik ukur: kartu volume menampilkan keterangan sopan
     dan volume 0, tanpa error.
 - **Ekspor lengkap**, judulnya langsung nama pekerjaan:

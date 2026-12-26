@@ -72,6 +72,7 @@ public class MainActivity extends Activity {
     private float savedPxPerMeter = 3f;
     private StripMapView mapView;
     private LinearLayout labelsColumn, legendBox, recapBox, volumeBox, segmentBox, sisaBox;
+    private boolean volumeFormulaOpen = false; // v2.5: rumus bisa dilipat
     private TextView summaryText, warningText, zoomLabel;
     private String pendingExport; // png / pdf / xlsx / csv
 
@@ -963,30 +964,77 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------- Volume terpasang (v2.3) ----------
+    // ---------- Volume terpasang rapi (v2.5) ----------
+    private LinearLayout shadeBox(int color, int radiusDp) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(12), dp(10), dp(12), dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(color);
+        bg.setCornerRadius(dp(radiusDp));
+        box.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(6), 0, dp(6));
+        box.setLayoutParams(lp);
+        return box;
+    }
+
+    private TextView cellText(String text, float size, boolean bold, int color,
+                              float weight, boolean right) {
+        TextView t = tv(text, size, bold, color);
+        t.setGravity(right ? Gravity.END : Gravity.START);
+        t.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, weight));
+        t.setPadding(dp(4), dp(3), dp(4), dp(3));
+        return t;
+    }
+
+    private LinearLayout tableRow(String[] row, boolean header, boolean zebra) {
+        LinearLayout line = new LinearLayout(this);
+        line.setOrientation(LinearLayout.HORIZONTAL);
+        line.setGravity(Gravity.CENTER_VERTICAL);
+        if (header) {
+            GradientDrawable bg = new GradientDrawable();
+            bg.setColor(0xFF1B3A24);
+            bg.setCornerRadius(dp(6));
+            line.setBackground(bg);
+        } else if (zebra) {
+            line.setBackgroundColor(0xFFF0F4F0);
+        }
+        boolean strong = header || row[0].startsWith("Volume")
+                || row[0].startsWith("Luas");
+        line.addView(cellText(row[0], 13, strong,
+                header ? Color.WHITE : 0xFF263238, 2.2f, false));
+        for (int i = 1; i < 4; i++)
+            line.addView(cellText(row[i], 13, header || i == 3,
+                    header ? Color.WHITE : 0xFF263238, 1f, true));
+        return line;
+    }
+
     private void refreshVolume() {
         if (volumeBox == null) return;
         volumeBox.removeAllViews();
         Volume.Result r = Volume.compute(project);
         LinearLayout box = card();
-        box.addView(tv("Volume Terpasang — Titik Ukur STA", 15, true, 0xFF1B3A24));
+        box.addView(tv("Volume Terpasang", 16, true, 0xFF1B3A24));
         if (!r.hasPoints()) {
-            box.addView(tv("Belum ada titik ukur STA di pekerjaan ini. "
-                    + "Volume terpasang masih 0. Tambahkan titik ukur "
-                    + "(a1, a2, b1, b2, H, t) untuk mulai menghitung; "
-                    + "titik berikutnya digabung dan dirata-rata dengan "
-                    + "titik lama, bisa dilanjutkan kapan pun.",
+            box.addView(tv("Belum ada titik ukur STA \u2022 volume terpasang 0. "
+                    + "Tambahkan titik ukur (a1, a2, b1, b2, H, t) untuk mulai "
+                    + "menghitung; titik berikutnya digabung dan dirata-rata "
+                    + "dengan titik lama, bisa dilanjutkan kapan pun.",
                     13, false, 0xFF546E5A));
         } else {
-            box.addView(tv(r.pointCount + " titik ukur digabung rata-rata. "
-                    + "Ketuk titik untuk edit.", 12, false, 0xFF546E5A));
+            box.addView(tv(r.pointCount + " titik ukur STA digabung rata-rata",
+                    12, false, 0xFF546E5A));
             for (int i = 0; i < project.points.size(); i++) {
                 Model.MeasurePoint pt = project.points.get(i);
                 LinearLayout pointCard = card();
-                TextView pointText = tv(Volume.pointLine(pt, i),
-                        13, false, 0xFF263238);
-                pointText.setOnClickListener(v -> showPointDialog(pt));
-                pointCard.addView(pointText);
+                TextView title = tv(Volume.pointTitle(pt, i), 14, true, 0xFF263238);
+                title.setOnClickListener(v -> showPointDialog(pt));
+                pointCard.addView(title);
+                pointCard.addView(tv(Volume.pointDims(pt), 12, false, 0xFF546E5A));
                 addButtonGrid(pointCard,
                         btn("Edit", v -> showPointDialog(pt)),
                         btn("Hapus", v -> confirmDelete(
@@ -998,14 +1046,72 @@ public class MainActivity extends Activity {
                                 })));
                 box.addView(pointCard);
             }
-            StringBuilder sb = new StringBuilder();
-            for (String line : Volume.resultLines(project, r))
-                sb.append(line).append("\n");
-            box.addView(tv(sb.toString().trim(), 13, false, 0xFF263238));
+            // Kotak rata-rata dimensi.
+            LinearLayout avg = shadeBox(0xFFE8F0E9, 10);
+            avg.addView(tv("Rata-rata dari " + r.pointCount + " titik ukur (m)",
+                    13, true, 0xFF1B3A24));
+            String[][] cells = Volume.averageCells(r);
+            for (int row = 0; row < 2; row++) {
+                LinearLayout line = new LinearLayout(this);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                for (int i = 0; i < cells[row].length; i++) {
+                    TextView c = cellText(cells[row][i], row == 0 ? 12 : 13,
+                            true, row == 0 ? 0xFF546E5A : 0xFF263238, 1f, false);
+                    c.setGravity(Gravity.CENTER);
+                    line.addView(c);
+                }
+                avg.addView(line);
+            }
+            box.addView(avg);
+            // Tabel hasil Kiri | Kanan | Total.
+            java.util.List<String[]> rows = Volume.tableRows(project, r);
+            for (int i = 0; i < rows.size(); i++)
+                box.addView(tableRow(rows.get(i), i == 0, i % 2 == 0));
+            if (r.pasanganType == null || r.plesterType == null
+                    || r.acianType == null)
+                box.addView(tv("Catatan: ada jenis Pasangan Batu/Plesteran/Acian "
+                        + "yang tidak ditemukan, panjang otomatisnya 0 "
+                        + "(pakai override manual).", 12, false, 0xFFB71C1C));
+            // Kotak kesimpulan HASIL AKHIR paling akhir, menonjol.
+            LinearLayout hasil = shadeBox(0xFF1B3A24, 12);
+            hasil.addView(tv("HASIL AKHIR", 15, true, 0xFFFFD54F));
+            for (String[] row : Volume.conclusionRows(r)) {
+                LinearLayout line = new LinearLayout(this);
+                line.setOrientation(LinearLayout.HORIZONTAL);
+                line.setGravity(Gravity.CENTER_VERTICAL);
+                line.addView(cellText(row[0], 13, false, Color.WHITE, 1.5f, false));
+                LinearLayout right = new LinearLayout(this);
+                right.setOrientation(LinearLayout.VERTICAL);
+                right.setLayoutParams(new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 2f));
+                TextView value = tv(row[1], 14, true, Color.WHITE);
+                value.setGravity(Gravity.END);
+                right.addView(value);
+                TextView detail = tv(row[2], 11, false, 0xFFC8D8CC);
+                detail.setGravity(Gravity.END);
+                right.addView(detail);
+                line.addView(right);
+                hasil.addView(line);
+            }
+            box.addView(hasil);
         }
-        StringBuilder rumus = new StringBuilder();
-        for (String line : Volume.formulaLines()) rumus.append(line).append("\n");
-        box.addView(tv(rumus.toString().trim(), 12, false, 0xFF546E5A));
+        // Rumus & koefisien kecil, bisa dilipat.
+        Button toggle = btn(volumeFormulaOpen
+                        ? "Rumus & Koefisien \u25B2" : "Rumus & Koefisien \u25BC",
+                v -> {
+                    volumeFormulaOpen = !volumeFormulaOpen;
+                    refreshVolume();
+                });
+        LinearLayout toggleRow = new LinearLayout(this);
+        toggleRow.setOrientation(LinearLayout.HORIZONTAL);
+        toggleRow.addView(toggle);
+        box.addView(toggleRow);
+        if (volumeFormulaOpen) {
+            StringBuilder rumus = new StringBuilder();
+            for (String line : Volume.formulaLines())
+                rumus.append(line).append("\n\n");
+            box.addView(tv(rumus.toString().trim(), 12, false, 0xFF546E5A));
+        }
         addButtonGrid(box,
                 btn("+ Titik Ukur STA", v -> showPointDialog(null)),
                 btn("Pengaturan Volume", v -> showVolumeSettingsDialog()));
