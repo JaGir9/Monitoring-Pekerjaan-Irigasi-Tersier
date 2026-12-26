@@ -1064,9 +1064,9 @@ public class LogicTest {
         Volume.Result rp = Volume.compute(volPas);
         check("v2.3 panjang pasangan otomatis kiri 59 kanan 30",
                 close(rp.pasanganLenLeft, 59) && close(rp.pasanganLenRight, 30));
-        check("v2.3 volume pasangan kiri (0,308+0,402)/2x0,594x59 = 12,441 m3",
+        check("v2.3 volume pasangan kiri (0,308+0,402)/2x0,594x59 = 12,441 m³",
                 close(rp.pasanganLeft, 12.44133));
-        check("v2.3 volume pasangan kanan (0,313+0,407)/2x0,594x30 = 6,415 m3",
+        check("v2.3 volume pasangan kanan (0,313+0,407)/2x0,594x30 = 6,415 m³",
                 close(rp.pasanganRight, 6.4152));
         check("v2.3 volume pasangan total kiri+kanan",
                 close(rp.pasanganTotal, 12.44133 + 6.4152));
@@ -1082,15 +1082,15 @@ public class LogicTest {
         check("v2.3 panjang pasangan 75 vs plesteran 65 terpisah",
                 close(rb.pasanganLenLeft, 75) && close(rb.plesterLenLeft, 65)
                         && close(rb.acianLenLeft, 65));
-        check("v2.3 plesteran tinggi H saja (H+a1)=(0,394+0,308)x65 = 45,63 m2",
+        check("v2.3 plesteran tinggi H saja (H+a1)=(0,394+0,308)x65 = 45,63 m²",
                 close(rb.plesterLeft, 45.63) && close(rb.plesterHeight, 0.394)
                         && close(rb.topLeft, 0.308) && close(rb.topRight, 0.313));
         volBeda.volume.plesterHeightMode = Model.VolumeSettings.HEIGHT_HT;
-        check("v2.3 plesteran tinggi H+t (0,594+a1 0,308)x65 = 58,63 m2",
+        check("v2.3 plesteran tinggi H+t (0,594+a1 0,308)x65 = 58,63 m²",
                 close(Volume.compute(volBeda).plesterLeft, 58.63));
         volBeda.volume.plesterHeightMode = Model.VolumeSettings.HEIGHT_MANUAL;
         volBeda.volume.plesterManualHeight = 0.50;
-        check("v2.3 plesteran tinggi manual 0,50 (0,50+a1 0,308)x65 = 52,52 m2",
+        check("v2.3 plesteran tinggi manual 0,50 (0,50+a1 0,308)x65 = 52,52 m²",
                 close(Volume.compute(volBeda).plesterLeft, 52.52));
         check("v2.3 acian tinggi terpisah tetap H saja (H+a1)x65 saat plester manual",
                 close(Volume.compute(volBeda).acianLeft, 45.63));
@@ -1101,11 +1101,11 @@ public class LogicTest {
 
         // Koefisien material terpakai.
         Volume.Result rm = Volume.compute(volPas);
-        check("v2.3 material batu 1,200 m3 per m3 pasangan",
+        check("v2.3 material batu 1,200 m³ per m³ pasangan",
                 close(rm.batu, rm.pasanganTotal * 1.200));
-        check("v2.3 material semen pasangan 163 kg per m3",
+        check("v2.3 material semen pasangan 163 kg per m³",
                 close(rm.semenPasangan, rm.pasanganTotal * 163));
-        check("v2.3 material pasir pasangan 0,520 m3 per m3",
+        check("v2.3 material pasir pasangan 0,520 m³ per m³",
                 close(rm.pasirPasangan, rm.pasanganTotal * 0.520));
         Model.Project volMat = proyekVolume();
         volMat.points.add(buatTitik(volMat, "STA 0+010",
@@ -1113,10 +1113,10 @@ public class LogicTest {
         addSeg(volMat, Logic.SIDE_LEFT, 3, 0, 65);
         addSeg(volMat, Logic.SIDE_LEFT, 4, 0, 65);
         Volume.Result rmat = Volume.compute(volMat);
-        check("v2.3 material plesteran semen 7,776 kg + pasir 0,023 m3 per m2",
+        check("v2.3 material plesteran semen 7,776 kg + pasir 0,023 m³ per m²",
                 close(rmat.semenPlester, 45.63 * 7.776)
                         && close(rmat.pasirPlester, 45.63 * 0.023));
-        check("v2.3 material acian semen 3,25 kg per m2",
+        check("v2.3 material acian semen 3,25 kg per m²",
                 close(rmat.semenAcian, 45.63 * 3.25));
         check("v2.3 total semen kg dan zak 50 kg",
                 close(rmat.semenTotalKg,
@@ -1433,7 +1433,7 @@ public class LogicTest {
                         && tabel.get(0)[3].equals("Total")
                         && tabel.get(2)[0].contains("Volume Pasangan Batu"));
         check("v2.5 tabel volume pasangan kiri+kanan=total tampil",
-                tabel.get(2)[3].equals(Volume.fmtVol(rRapi.pasanganTotal))
+                tabel.get(2)[3].equals(Volume.fmtVol(rRapi.pasanganTotal) + " m³")
                         && close(rRapi.pasanganLeft + rRapi.pasanganRight,
                                 rRapi.pasanganTotal));
         java.util.List<String[]> akhir = Volume.conclusionRows(rRapi);
@@ -1449,7 +1449,7 @@ public class LogicTest {
                 akhir.get(0)[2].contains("dari pasangan batu")
                         && akhir.get(0)[2].contains("x 1,200")
                         && close(rRapi.pasirPasangan + rRapi.pasirPlester, rRapi.pasirTotal)
-                        && akhir.get(1)[1].equals(Volume.fmtVol(rRapi.pasirTotal) + " m3")
+                        && akhir.get(1)[1].equals(Volume.fmtVol(rRapi.pasirTotal) + " m³")
                         && akhir.get(1)[2].contains("pasangan") && akhir.get(1)[2].contains("plesteran")
                         && akhir.get(1)[2].contains("acian tanpa pasir")
                         && close(rRapi.semenPasangan + rRapi.semenPlester
@@ -1494,11 +1494,28 @@ public class LogicTest {
                         && idxAkhir < idxRumus);
         check("v2.6 xlsx HASIL AKHIR material zak ROUNDUP detail pembulatan",
                 xlsxVol.contains("HASIL AKHIR")
-                        && xlsxVol.contains("Volume Batu (m3)")
-                        && xlsxVol.contains("Volume Pasir (m3)")
+                        && xlsxVol.contains("Volume Batu (m³)")
+                        && xlsxVol.contains("Volume Pasir (m³)")
                         && xlsxVol.contains("Volume Semen (zak, dibulatkan ke atas)")
                         && xlsxVol.contains("ROUNDUP(")
                         && xlsxVol.contains("Pembulatan semen: "));
+        // v2.7 satuan superscript rapi + warna pengecualian satu.
+        check("v2.7 label tabel tanpa satuan dobel angka hasil m³ m²",
+                tabel.get(2)[0].equals("Volume Pasangan Batu")
+                        && tabel.get(4)[0].equals("Luas Plesteran dalam + atas")
+                        && tabel.get(6)[0].equals("Luas Acian dalam + atas")
+                        && tabel.get(2)[1].endsWith(" m³")
+                        && tabel.get(4)[3].endsWith(" m²")
+                        && tabel.get(6)[3].endsWith(" m²"));
+        String semuaSatuan = Volume.detailText(volPas) + xlsxVol;
+        check("v2.7 tidak ada satuan polos m3 m2 tersisa di teks dan xlsx",
+                !semuaSatuan.contains(" m3") && !semuaSatuan.contains("(m3)")
+                        && !semuaSatuan.contains(" m2") && !semuaSatuan.contains("(m2)")
+                        && semuaSatuan.contains("m³") && semuaSatuan.contains("m²"));
+        check("v2.7 warna pengecualian satu abu kebiruan alpha isian sama",
+                Model.COLOR_EXCLUSION == 0xFF37474F
+                        && Model.EXCLUSION_FILL_ALPHA == 110
+                        && contohProject().colorExclusion == Model.COLOR_EXCLUSION);
         check("v2.5 hitungan tidak berubah dari v2.4",
                 close(rRapi.pasanganTotal, rp.pasanganTotal)
                         && close(rRapi.pasirTotal, rp.pasirTotal)

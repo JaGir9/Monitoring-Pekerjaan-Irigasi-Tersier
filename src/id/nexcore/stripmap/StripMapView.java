@@ -326,14 +326,7 @@ public class StripMapView extends View {
                     float bottom = y + rulerH + (sideFirst + j + 1) * rowH;
                     i = j + 1;
                 RectF r = new RectF(ex1, top, ex2, bottom);
-                paint.setStyle(Paint.Style.FILL);
-                paint.setColor(withAlpha(p.colorExclusion, 110));
-                c.drawRect(r, paint);
-                drawHatch(c, r, p.colorExclusion, true, textSize);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setColor(p.colorExclusion);
-                paint.setPathEffect(null);
-                c.drawRect(r, paint);
+                drawExclusionSwatch(c, r, p.colorExclusion, textSize);
                 // Label pengecualian SELALU di dalam pita: nama + STA +
                 // jarak disusun bertumpuk ke bawah memanfaatkan tinggi
                 // pita (1/2/3-4 baris), ukuran huruf auto-fit agar pas
@@ -426,6 +419,25 @@ public class StripMapView extends View {
         return 1000;
     }
 
+    /**
+     * Satu-satunya cara menggambar pengecualian: isian warna pengecualian
+     * alpha Model.EXCLUSION_FILL_ALPHA + arsir silang warna yang sama +
+     * garis tepi warna yang sama. Dipakai pita strip map, legenda,
+     * swatch Penjelasan Pengecualian, dan daftar sisa di ekspor, supaya
+     * tidak ada lagi swatch hitam pekat yang beda dari pitanya.
+     */
+    public static void drawExclusionSwatch(Canvas c, RectF r, int color, float textSize) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(withAlpha(color, Model.EXCLUSION_FILL_ALPHA));
+        c.drawRect(r, p);
+        drawHatch(c, r, color, true, textSize);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(1f, textSize / 12f));
+        p.setColor(color);
+        c.drawRect(r, p);
+    }
+
     private static void drawHatch(Canvas c, RectF r, int color, boolean cross, float textSize) {
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         p.setColor(color);
@@ -493,13 +505,17 @@ public class StripMapView extends View {
                 paint.setPathEffect(new DashPathEffect(
                         new float[]{textSize * 0.4f, textSize * 0.3f}, 0));
                 c.drawRect(r, paint); paint.setPathEffect(null);
+            } else if (styles.get(i) == 2) {
+                // Pengecualian: gambar persis sama dengan pita strip map
+                // dan swatch penjelasan (satu warna, satu alpha, satu arsir).
+                drawExclusionSwatch(c, r, colors.get(i), textSize);
             } else {
                 paint.setStyle(Paint.Style.FILL);
-                paint.setColor(styles.get(i) == 0 ? colors.get(i) : withAlpha(colors.get(i), 90));
+                paint.setColor(styles.get(i) == 0 ? colors.get(i) : withAlpha(colors.get(i), 60));
                 c.drawRect(r, paint);
                 if (styles.get(i) == 1) drawHatch(c, r, colors.get(i), false, textSize);
-                if (styles.get(i) == 2) drawHatch(c, r, colors.get(i), true, textSize);
-                paint.setStyle(Paint.Style.STROKE); paint.setColor(darken(colors.get(i)));
+                paint.setStyle(Paint.Style.STROKE);
+                paint.setColor(styles.get(i) == 1 ? colors.get(i) : darken(colors.get(i)));
                 c.drawRect(r, paint);
             }
             float avail = colW - box * 1.6f - textSize * 0.7f;

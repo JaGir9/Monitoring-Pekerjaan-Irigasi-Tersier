@@ -199,6 +199,16 @@ public final class XlsxExport {
             String hex = String.format(Locale.US, "FF%06X", argb & 0xFFFFFF);
             return xf(font(true, 11, "FFFFFFFF"), fill(hex), null, "center", true, false);
         }
+        /** Swatch status: tint isian pita (alpha di atas putih) agar sama
+         *  terang dengan pita/legenda aplikasi, bukan pekat/hitam. */
+        int swatchTint(int argb, int alpha) {
+            double a = alpha / 255.0;
+            int r = (int) Math.round(((argb >> 16) & 0xFF) * a + 255 * (1 - a));
+            int g = (int) Math.round(((argb >> 8) & 0xFF) * a + 255 * (1 - a));
+            int b = (int) Math.round((argb & 0xFF) * a + 255 * (1 - a));
+            String hex = String.format(Locale.US, "FF%02X%02X%02X", r, g, b);
+            return xf(font(true, 11, "FF263238"), fill(hex), null, "center", true, false);
+        }
         int typeName(int argb) {
             // Nama jenis dengan latar tint warna jenis agar enak dibaca.
             int r = ((argb >> 16) & 0xFF), g = ((argb >> 8) & 0xFF), b = argb & 0xFF;
@@ -1160,19 +1170,19 @@ public final class XlsxExport {
         double plesVolR = n == 0 ? 0 : (r.plesterHeight + r.topRight) * plesR;
         double acVolL = n == 0 ? 0 : (r.acianHeight + r.topLeft) * acL;
         double acVolR = n == 0 ? 0 : (r.acianHeight + r.topRight) * acR;
-        resultRow(s, st, volPas, "Volume Pasangan Batu (m3)",
+        resultRow(s, st, volPas, "Volume Pasangan Batu (m³)",
                 "IF(" + count + "=0,0,(" + avgA1 + "+" + avgB1 + ")/2*(" + avgH + "+" + avgT
                         + ")*$F$" + lenPasL + ")",
                 "IF(" + count + "=0,0,(" + avgA2 + "+" + avgB2 + ")/2*(" + avgH + "+" + avgT
                         + ")*$F$" + lenPasR + ")",
                 pasVolL, pasVolR,
                 "Kiri (a1+b1)/2 x (H+t) x panjang kiri; kanan a2/b2.");
-        resultRow(s, st, volPles, "Luas Plesteran dalam + atas (m2)",
+        resultRow(s, st, volPles, "Luas Plesteran dalam + atas (m²)",
                 "IF(" + count + "=0,0,($D$" + hPles + "+$D$" + topL + ")*$F$" + lenPlesL + ")",
                 "IF(" + count + "=0,0,($D$" + hPles + "+$D$" + topR + ")*$F$" + lenPlesR + ")",
                 plesVolL, plesVolR,
                 "(Tinggi plesteran + rata a1 kiri / rata a2 kanan) x panjang sisi.");
-        resultRow(s, st, volAc, "Luas Acian dalam + atas (m2)",
+        resultRow(s, st, volAc, "Luas Acian dalam + atas (m²)",
                 "IF(" + count + "=0,0,($D$" + hAc + "+$D$" + topL + ")*$F$" + lenAcL + ")",
                 "IF(" + count + "=0,0,($D$" + hAc + "+$D$" + topR + ")*$F$" + lenAcR + ")",
                 acVolL, acVolR,
@@ -1183,16 +1193,16 @@ public final class XlsxExport {
         double pasTot = pasVolL + pasVolR;
         double plesTot = plesVolL + plesVolR;
         double acTot = acVolL + acVolR;
-        valueRow(s, st, matBatu, "Batu (m3)",
+        valueRow(s, st, matBatu, "Batu (m³)",
                 "$F$" + volPas + "*$D$" + kBatu, pasTot * Volume.KOEF_BATU_PER_M3,
                 "Volume pasangan x koefisien batu.");
-        valueRow(s, st, matPasirPas, "Pasir pasangan (m3)",
+        valueRow(s, st, matPasirPas, "Pasir pasangan (m³)",
                 "$F$" + volPas + "*$D$" + kPasirPas, pasTot * Volume.KOEF_PASIR_PASANGAN,
                 "Volume pasangan x koefisien pasir pasangan.");
-        valueRow(s, st, matPasirPles, "Pasir plesteran (m3)",
+        valueRow(s, st, matPasirPles, "Pasir plesteran (m³)",
                 "$F$" + volPles + "*$D$" + kPasirPles, plesTot * Volume.KOEF_PASIR_PLESTER,
                 "Luas plesteran x koefisien pasir plesteran.");
-        valueRow(s, st, matPasirTot, "Pasir total (m3)",
+        valueRow(s, st, matPasirTot, "Pasir total (m³)",
                 "$D$" + matPasirPas + "+$D$" + matPasirPles,
                 pasTot * Volume.KOEF_PASIR_PASANGAN + plesTot * Volume.KOEF_PASIR_PLESTER,
                 "Pasir pasangan + pasir plesteran.");
@@ -1216,10 +1226,10 @@ public final class XlsxExport {
 
         // --- HASIL AKHIR (v2.6: tanpa Volume Pasangan Batu) ---
         sectionRow(s, st, hasilSection, "HASIL AKHIR");
-        valueRow(s, st, hasilBatu, "Volume Batu (m3)",
+        valueRow(s, st, hasilBatu, "Volume Batu (m³)",
                 "$D$" + matBatu, pasTot * Volume.KOEF_BATU_PER_M3,
                 "Dari pasangan batu x 1,200 (material terpakai 1:4).");
-        valueRow(s, st, hasilPasir, "Volume Pasir (m3)",
+        valueRow(s, st, hasilPasir, "Volume Pasir (m³)",
                 "$D$" + matPasirTot,
                 pasTot * Volume.KOEF_PASIR_PASANGAN
                         + plesTot * Volume.KOEF_PASIR_PLESTER,
@@ -1230,24 +1240,24 @@ public final class XlsxExport {
         valueRow(s, st, hasilZak, "Volume Semen (zak, dibulatkan ke atas)",
                 "ROUNDUP($D$" + hasilSemen + "/50,0)", Volume.zakBulat(semenTot),
                 "Kg / 50 kg per zak, dibulatkan ke atas zak utuh.");
-        valueRow(s, st, hasilPles, "Volume Plesteran (m2)",
+        valueRow(s, st, hasilPles, "Volume Plesteran (m²)",
                 "$F$" + volPles, plesTot, "Kiri + kanan, dalam + atas.");
-        valueRow(s, st, hasilAc, "Volume Acian (m2)",
+        valueRow(s, st, hasilAc, "Volume Acian (m²)",
                 "$F$" + volAc, acTot, "Kiri + kanan, dalam + atas.");
 
         // --- Koefisien ---
         sectionRow(s, st, koefSection, "Koefisien Material Terpakai");
-        settingNum(s, st, kBatu, "Batu per m3 pasangan 1:4 (m3)",
+        settingNum(s, st, kBatu, "Batu per m³ pasangan 1:4 (m³)",
                 Volume.KOEF_BATU_PER_M3, Volume.SOURCE);
-        settingNum(s, st, kSemenPas, "Semen per m3 pasangan 1:4 (kg)",
+        settingNum(s, st, kSemenPas, "Semen per m³ pasangan 1:4 (kg)",
                 Volume.KOEF_SEMEN_PASANGAN, "");
-        settingNum(s, st, kPasirPas, "Pasir per m3 pasangan 1:4 (m3)",
+        settingNum(s, st, kPasirPas, "Pasir per m³ pasangan 1:4 (m³)",
                 Volume.KOEF_PASIR_PASANGAN, "");
-        settingNum(s, st, kSemenPles, "Semen per m2 plesteran 1:3, 1,5 cm (kg)",
+        settingNum(s, st, kSemenPles, "Semen per m² plesteran 1:3, 1,5 cm (kg)",
                 Volume.KOEF_SEMEN_PLESTER, "");
-        settingNum(s, st, kPasirPles, "Pasir per m2 plesteran 1:3, 1,5 cm (m3)",
+        settingNum(s, st, kPasirPles, "Pasir per m² plesteran 1:3, 1,5 cm (m³)",
                 Volume.KOEF_PASIR_PLESTER, "");
-        settingNum(s, st, kSemenAc, "Semen per m2 acian (kg)",
+        settingNum(s, st, kSemenAc, "Semen per m² acian (kg)",
                 Volume.KOEF_SEMEN_ACIAN, "");
 
         // --- Rumus + catatan ---
@@ -1520,8 +1530,11 @@ public final class XlsxExport {
                         "Celah yang belum dikonfirmasi (putih garis putus-putus)."},
         };
         int[] statusColors = {p.colorUnfinished, p.colorExclusion, p.colorUnfilled};
+        int[] statusAlphas = {60, Model.EXCLUSION_FILL_ALPHA, 0};
         for (int i = 0; i < status.length; i++) {
-            s.put(r, 1, Cell.blank(st.swatch(statusColors[i])));
+            s.put(r, 1, Cell.blank(statusAlphas[i] == 0
+                    ? st.swatch(0xFFFFFFFF)
+                    : st.swatchTint(statusColors[i], statusAlphas[i])));
             s.put(r, 2, Cell.text(status[i][0], st.cell()));
             s.put(r, 3, Cell.text(status[i][1], st.center()));
             s.put(r, 4, Cell.text(status[i][2], st.cell()));

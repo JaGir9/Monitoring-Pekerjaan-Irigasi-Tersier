@@ -212,26 +212,9 @@ public final class ExportRenderer {
         for (int i = 0; i < lines.size(); i++) {
             float cx = x + (i / rows) * colW;
             float cy = firstBaselineY + (i % rows) * 14f;
-            // Swatch arsir kecil.
+            // Swatch arsir kecil: persis sama dengan pita + legenda.
             RectF sr = new RectF(cx, cy - 9, cx + 26, cy + 3);
-            Paint sw = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sw.setStyle(Paint.Style.FILL);
-            sw.setColor(p.colorExclusion);
-            c.drawRoundRect(sr, 3, 3, sw);
-            Paint h = new Paint(Paint.ANTI_ALIAS_FLAG);
-            h.setStyle(Paint.Style.STROKE);
-            h.setStrokeWidth(0.8f);
-            h.setColor(0xFF263238);
-            c.save();
-            c.clipRect(sr);
-            for (float d = -12; d < 26; d += 5) {
-                c.drawLine(sr.left + d, sr.bottom, sr.left + d + 12, sr.top, h);
-                c.drawLine(sr.left + d, sr.top, sr.left + d + 12, sr.bottom, h);
-            }
-            c.restore();
-            sw.setStyle(Paint.Style.STROKE);
-            sw.setColor(StripMapView.darken(p.colorExclusion));
-            c.drawRoundRect(sr, 3, 3, sw);
+            StripMapView.drawExclusionSwatch(c, sr, p.colorExclusion, 12f);
             drawFitted(c, lines.get(i), cx + 34, cy + 2,
                     paint(INK, 10f, false), colW - 40);
         }
@@ -261,8 +244,8 @@ public final class ExportRenderer {
         Volume.Result r = Volume.compute(p);
         drawFitted(c, (p.locationShort().isEmpty() ? "" : p.locationShort() + " • ")
                         + r.pointCount + " titik ukur STA \u2022 pasangan "
-                        + Volume.fmtVol(r.pasanganTotal) + " m3 \u2022 pasir "
-                        + Volume.fmtVol(r.pasirTotal) + " m3 \u2022 semen "
+                        + Volume.fmtVol(r.pasanganTotal) + " m³ \u2022 pasir "
+                        + Volume.fmtVol(r.pasirTotal) + " m³ \u2022 semen "
                         + Volume.fmtKg(r.semenTotalKg) + " kg",
                 x, 70, paint(GREY, 9.5f, false), w);
         List<List<ExportPlan.Placed>> pages = ExportPlan.paginate(
@@ -463,30 +446,21 @@ public final class ExportRenderer {
                 c.drawText(b.lines.get(i), x + 14 * scale,
                         y + (15 + i * ExportPlan.LINE_H) * scale, pnt);
         } else { // KIND_LINE
-            Paint sw = new Paint(Paint.ANTI_ALIAS_FLAG);
-            sw.setStyle(Paint.Style.FILL);
-            sw.setColor(b.color);
             RectF sr = new RectF(x + 2 * scale, y + 3 * scale,
                     x + 36 * scale, y + 19 * scale);
-            c.drawRoundRect(sr, 4 * scale, 4 * scale, sw);
             if (b.hatch) {
-                // Arsiran silang kecil, sama seperti pita pengecualian.
-                Paint h = new Paint(Paint.ANTI_ALIAS_FLAG);
-                h.setStyle(Paint.Style.STROKE);
-                h.setStrokeWidth(Math.max(1f, scale));
-                h.setColor(0xFF546E7A);
-                c.save();
-                c.clipRect(sr);
-                for (float d = -16 * scale; d < 36 * scale; d += 8 * scale) {
-                    c.drawLine(sr.left + d, sr.bottom, sr.left + d + 16 * scale, sr.top, h);
-                    c.drawLine(sr.left + d, sr.top, sr.left + d + 16 * scale, sr.bottom, h);
-                }
-                c.restore();
+                // Pengecualian: persis sama dengan pita + legenda.
+                StripMapView.drawExclusionSwatch(c, sr, b.color, 16f * scale);
+            } else {
+                Paint sw = new Paint(Paint.ANTI_ALIAS_FLAG);
+                sw.setStyle(Paint.Style.FILL);
+                sw.setColor(b.color);
+                c.drawRoundRect(sr, 4 * scale, 4 * scale, sw);
+                sw.setStyle(Paint.Style.STROKE);
+                sw.setStrokeWidth(Math.max(1f, scale));
+                sw.setColor(StripMapView.darken(b.color));
+                c.drawRoundRect(sr, 4 * scale, 4 * scale, sw);
             }
-            sw.setStyle(Paint.Style.STROKE);
-            sw.setStrokeWidth(Math.max(1f, scale));
-            sw.setColor(StripMapView.darken(b.color));
-            c.drawRoundRect(sr, 4 * scale, 4 * scale, sw);
             Paint pnt = paint(b.warn ? 0xFFB71C1C : INK,
                     ExportPlan.TEXT_SIZE * scale, b.warn);
             for (int i = 0; i < b.lines.size(); i++)

@@ -10,6 +10,7 @@ import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfDocument;
@@ -818,21 +819,48 @@ public class MainActivity extends Activity {
         }
     }
 
-    private View swatch(int color, int style) {
-        View v = new View(this);
-        GradientDrawable bg = new GradientDrawable();
+    private View swatch(final int color, final int style) {
+        // Arsir (belum dikerjakan / pengecualian) digambar persis seperti
+        // pita strip map + legenda ekspor: satu warna, satu alpha, arsir
+        // yang sama, bukan kotak pekat/hitam.
+        View v = new View(this) {
+            @Override protected void onDraw(Canvas c) {
+                super.onDraw(c);
+                if (style != 1 && style != 2) return;
+                RectF r = new RectF(1, 1, getWidth() - 1, getHeight() - 1);
+                if (style == 2) {
+                    StripMapView.drawExclusionSwatch(c, r, color, dp(14));
+                } else {
+                    Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(StripMapView.withAlpha(color, 60));
+                    c.drawRect(r, p);
+                    p.setStyle(Paint.Style.STROKE);
+                    p.setStrokeWidth(Math.max(1f, dp(1)));
+                    p.setColor(color);
+                    c.save();
+                    c.clipRect(r);
+                    float gap = Math.max(5f, dp(6));
+                    for (float x = r.left - r.height(); x < r.right; x += gap)
+                        c.drawLine(x, r.bottom, x + r.height(), r.top, p);
+                    c.restore();
+                    c.drawRect(r, p);
+                }
+            }
+        };
         if (style == 3) {
+            GradientDrawable bg = new GradientDrawable();
             bg.setColor(Color.WHITE);
             bg.setStroke(dp(2), color, dp(4), dp(3));
+            bg.setCornerRadius(dp(3));
+            v.setBackground(bg);
         } else if (style == 0) {
+            GradientDrawable bg = new GradientDrawable();
             bg.setColor(color);
             bg.setStroke(dp(1), StripMapView.darken(color));
-        } else {
-            bg.setColor(StripMapView.withAlpha(color, 90));
-            bg.setStroke(dp(2), color);
+            bg.setCornerRadius(dp(3));
+            v.setBackground(bg);
         }
-        bg.setCornerRadius(dp(3));
-        v.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(30), dp(18));
         lp.setMargins(0, 0, dp(8), 0);
         v.setLayoutParams(lp);

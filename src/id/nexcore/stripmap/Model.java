@@ -13,6 +13,10 @@ public final class Model {
     public static final int COLOR_ACIAN = 0xFF43A047;
     public static final int COLOR_UNFINISHED = 0xFFE53935;
     public static final int COLOR_EXCLUSION = 0xFF37474F;
+    /** Alpha isian pita/swatch pengecualian: SATU nilai untuk strip map,
+     * legenda, swatch penjelasan, daftar sisa, dan ekspor, agar warnanya
+     * sama persis di semua tempat (bukan hitam pekat). */
+    public static final int EXCLUSION_FILL_ALPHA = 110;
     public static final int COLOR_UNFILLED = 0xFFBDBDBD;
 
     public static class WorkType {

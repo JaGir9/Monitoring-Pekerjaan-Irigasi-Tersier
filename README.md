@@ -74,9 +74,9 @@ sudah tersimpan.
   lama: rata-rata tiap dimensi dihitung dari semua titik, dan jumlah
   titik + rata-ratanya ditampilkan. Hanya **volume terpasang** yang
   dihitung — tanpa material masuk / sisa stok:
-  - Pasangan batu (m3): kiri = (rata a1 + rata b1) / 2 x (rata H +
+  - Pasangan batu (m³): kiri = (rata a1 + rata b1) / 2 x (rata H +
     rata t) x panjang pasangan kiri; kanan memakai a2/b2.
-  - Plesteran dan acian (m2, hanya dalam + atas): lebar sisi = tinggi
+  - Plesteran dan acian (m², hanya dalam + atas): lebar sisi = tinggi
     terpilih + lebar atas pasangan rata-rata sisi itu, selalu rata a1
     (kiri) / rata a2 (kanan). Tinggi dipilih terpisah untuk plesteran
     dan acian: H saja (default), H + t, atau manual.
@@ -86,15 +86,15 @@ sudah tersimpan.
     (kosong = otomatis). Jenis dicari dari id bawaan Pasangan Batu /
     Plesteran / Acian sehingga tahan diganti nama, dengan fallback nama
     bawaan bila id-nya sudah tidak ada.
-  - Material terpakai: pasangan batu 1:4 per m3 = batu 1,200 m3,
-    semen 163 kg, pasir 0,520 m3; plesteran 1:3 tebal 1,5 cm per m2 =
-    semen 7,776 kg, pasir 0,023 m3; acian per m2 = semen 3,25 kg.
+  - Material terpakai: pasangan batu 1:4 per m³ = batu 1,200 m³,
+    semen 163 kg, pasir 0,520 m³; plesteran 1:3 tebal 1,5 cm per m² =
+    semen 7,776 kg, pasir 0,023 m³; acian per m² = semen 3,25 kg.
     Total batu, pasir, dan semen (kg dan zak utuh dibulatkan ke atas) ditampilkan.
     Sumber koefisien: AHSP Kementerian PUPR / SNI.
   - Tampilan hasil rapi: titik ringkas per baris, kotak rata-rata
     dimensi, tabel hasil kolom **Kiri | Kanan | Total** (angka
     sejajar kanan, pemisah ribuan Indonesia), lalu kotak kesimpulan
-    **HASIL AKHIR** (v2.6) tanpa Volume Pasangan Batu, berisi urutan
+    **HASIL AKHIR** tanpa Volume Pasangan Batu, berisi urutan
     Volume Batu, Volume Pasir, Volume Semen, Volume Plesteran, dan
     Volume Acian dengan rincian terpakai terpisah jelas (pasir:
     pasangan + plesteran, acian tanpa pasir; semen: pasangan +
@@ -104,6 +104,11 @@ sudah tersimpan.
     sumber tampil ringkas di bawahnya (di aplikasi bisa dilipat).
     Berlaku sama di aplikasi, PNG Volume/Lengkap, PDF, teks/CSV,
     dan bagian HASIL AKHIR berumus (ROUNDUP) di sheet Volume Excel.
+    Satuan selalu ditulis m³ / m² pada angka hasil (label baris tanpa
+    satuan dobel), dan warna pengecualian satu abu gelap kebiruan
+    (#37474F, isian transparan + arsir silang) yang sama persis di
+    pita strip map, legenda, swatch penjelasan pengecualian, daftar
+    sisa, dan semua ekspor.
   - Belum ada titik ukur: kartu volume menampilkan keterangan sopan
     dan volume 0, tanpa error.
 - **Ekspor lengkap**, judulnya langsung nama pekerjaan:

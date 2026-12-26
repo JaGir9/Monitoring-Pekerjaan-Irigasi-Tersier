@@ -14,13 +14,13 @@ import java.util.Locale;
  * volume. Hanya volume terpasang yang dihitung — tanpa material
  * masuk / sisa stok.
  *
- * Pasangan batu (m3): kiri = (rata a1 + rata b1)/2 x (rata H + rata t)
+ * Pasangan batu (m³): kiri = (rata a1 + rata b1)/2 x (rata H + rata t)
  * x panjang pasangan kiri; kanan memakai a2/b2. Panjang otomatis dari
  * segmen jenis Pasangan Batu per sisi (digabung, pengecualian yang
  * mengenai jenis itu mengurangi, dipotong rentang STA seperti rekap),
  * bisa dioverride manual per sisi.
  *
- * Plesteran & acian (m2, hanya dalam + atas): lebar sisi = tinggi
+ * Plesteran & acian (m², hanya dalam + atas): lebar sisi = tinggi
  * terpilih + lebar atas pasangan rata-rata sisi itu, selalu rata a1
  * (kiri) / rata a2 (kanan). Tinggi dipilih terpisah untuk plesteran
  * dan acian: H saja (default), H + t, atau manual.
@@ -29,8 +29,8 @@ import java.util.Locale;
  * TIDAK dipakai hitungan volume/plesteran/acian/material.
  *
  * Material terpakai dari koefisien AHSP Kementerian PUPR / SNI:
- * pasangan batu 1:4 per m3, plesteran 1:3 tebal 1,5 cm per m2,
- * acian per m2.
+ * pasangan batu 1:4 per m³, plesteran 1:3 tebal 1,5 cm per m²,
+ * acian per m².
  */
 public final class Volume {
     private Volume() {}
@@ -44,12 +44,12 @@ public final class Volume {
     public static final String TYPE_ACIAN_NAME = "Acian";
 
     // Koefisien material terpakai (AHSP Kementerian PUPR / SNI).
-    public static final double KOEF_BATU_PER_M3 = 1.200;        // m3 batu / m3 pasangan 1:4
-    public static final double KOEF_SEMEN_PASANGAN = 163.0;     // kg / m3 pasangan 1:4
-    public static final double KOEF_PASIR_PASANGAN = 0.520;     // m3 / m3 pasangan 1:4
-    public static final double KOEF_SEMEN_PLESTER = 7.776;      // kg / m2 plester 1:3, 1,5 cm
-    public static final double KOEF_PASIR_PLESTER = 0.023;      // m3 / m2 plester 1:3, 1,5 cm
-    public static final double KOEF_SEMEN_ACIAN = 3.25;         // kg / m2 acian
+    public static final double KOEF_BATU_PER_M3 = 1.200;        // m³ batu / m³ pasangan 1:4
+    public static final double KOEF_SEMEN_PASANGAN = 163.0;     // kg / m³ pasangan 1:4
+    public static final double KOEF_PASIR_PASANGAN = 0.520;     // m³ / m³ pasangan 1:4
+    public static final double KOEF_SEMEN_PLESTER = 7.776;      // kg / m² plester 1:3, 1,5 cm
+    public static final double KOEF_PASIR_PLESTER = 0.023;      // m³ / m² plester 1:3, 1,5 cm
+    public static final double KOEF_SEMEN_ACIAN = 3.25;         // kg / m² acian
     public static final double KG_PER_ZAK = 50.0;
 
     public static final String SOURCE =
@@ -77,14 +77,14 @@ public final class Volume {
         // Tinggi terpilih plesteran/acian.
         public double plesterHeight, acianHeight;
         // Hasil volume terpasang.
-        public double pasanganLeft, pasanganRight, pasanganTotal;   // m3
-        public double plesterLeft, plesterRight, plesterTotal;      // m2
-        public double acianLeft, acianRight, acianTotal;            // m2
+        public double pasanganLeft, pasanganRight, pasanganTotal;   // m³
+        public double plesterLeft, plesterRight, plesterTotal;      // m²
+        public double acianLeft, acianRight, acianTotal;            // m²
         // Material terpakai.
-        public double batu;              // m3
-        public double pasirPasangan;     // m3
-        public double pasirPlester;      // m3
-        public double pasirTotal;        // m3
+        public double batu;              // m³
+        public double pasirPasangan;     // m³
+        public double pasirPlester;      // m³
+        public double pasirTotal;        // m³
         public double semenPasangan;     // kg
         public double semenPlester;      // kg
         public double semenAcian;        // kg
@@ -290,7 +290,7 @@ public final class Volume {
         return sb.toString();
     }
 
-    /** Volume m3: 3 desimal. Luas m2: 2. Panjang m: 2. Dimensi: 3. */
+    /** Volume m³: 3 desimal. Luas m²: 2. Panjang m: 2. Dimensi: 3. */
     public static String fmtVol(double v) { return fmtDec(v, 3); }
     public static String fmtArea(double v) { return fmtDec(v, 2); }
     public static String fmtLen(double v) { return fmtDec(v, 2); }
@@ -422,27 +422,27 @@ public final class Volume {
                 lenCell(r.pasanganLenLeft, s.pasanganLeftOverride),
                 lenCell(r.pasanganLenRight, s.pasanganRightOverride),
                 fmtLen(r.pasanganLenLeft + r.pasanganLenRight)});
-        rows.add(new String[]{"Volume Pasangan Batu (m3)",
-                fmtVol(r.pasanganLeft), fmtVol(r.pasanganRight),
-                fmtVol(r.pasanganTotal)});
+        rows.add(new String[]{"Volume Pasangan Batu",
+                fmtVol(r.pasanganLeft) + " m³", fmtVol(r.pasanganRight) + " m³",
+                fmtVol(r.pasanganTotal) + " m³"});
         rows.add(new String[]{"Plesteran \u2014 panjang (m), tinggi "
                         + heightModeLabel(s.plesterHeightMode) + " "
                         + fmtDim(r.plesterHeight) + " m",
                 lenCell(r.plesterLenLeft, s.plesterLeftOverride),
                 lenCell(r.plesterLenRight, s.plesterRightOverride),
                 fmtLen(r.plesterLenLeft + r.plesterLenRight)});
-        rows.add(new String[]{"Luas Plesteran dalam + atas (m2)",
-                fmtArea(r.plesterLeft), fmtArea(r.plesterRight),
-                fmtArea(r.plesterTotal)});
+        rows.add(new String[]{"Luas Plesteran dalam + atas",
+                fmtArea(r.plesterLeft) + " m²", fmtArea(r.plesterRight) + " m²",
+                fmtArea(r.plesterTotal) + " m²"});
         rows.add(new String[]{"Acian \u2014 panjang (m), tinggi "
                         + heightModeLabel(s.acianHeightMode) + " "
                         + fmtDim(r.acianHeight) + " m",
                 lenCell(r.acianLenLeft, s.acianLeftOverride),
                 lenCell(r.acianLenRight, s.acianRightOverride),
                 fmtLen(r.acianLenLeft + r.acianLenRight)});
-        rows.add(new String[]{"Luas Acian dalam + atas (m2)",
-                fmtArea(r.acianLeft), fmtArea(r.acianRight),
-                fmtArea(r.acianTotal)});
+        rows.add(new String[]{"Luas Acian dalam + atas",
+                fmtArea(r.acianLeft) + " m²", fmtArea(r.acianRight) + " m²",
+                fmtArea(r.acianTotal) + " m²"});
         return rows;
     }
 
@@ -457,25 +457,25 @@ public final class Volume {
     public static List<String[]> conclusionRows(Result r) {
         List<String[]> rows = new ArrayList<>();
         rows.add(new String[]{"Volume Batu",
-                fmtVol(r.batu) + " m3",
-                "dari pasangan batu " + fmtVol(r.pasanganTotal) + " m3 x 1,200"});
+                fmtVol(r.batu) + " m³",
+                "dari pasangan batu " + fmtVol(r.pasanganTotal) + " m³ x 1,200"});
         rows.add(new String[]{"Volume Pasir",
-                fmtVol(r.pasirTotal) + " m3",
+                fmtVol(r.pasirTotal) + " m³",
                 "pasangan " + fmtVol(r.pasirPasangan) + " + plesteran "
-                        + fmtVol(r.pasirPlester) + " m3 (acian tanpa pasir)"});
+                        + fmtVol(r.pasirPlester) + " m³ (acian tanpa pasir)"});
         rows.add(new String[]{"Volume Semen",
                 fmtKg(r.semenTotalKg) + " kg = " + r.semenZakBulat + " zak",
                 "pasangan " + fmtKg(r.semenPasangan) + " + plesteran "
                         + fmtKg(r.semenPlester) + " + acian "
                         + fmtKg(r.semenAcian) + " kg"});
         rows.add(new String[]{"Volume Plesteran",
-                fmtArea(r.plesterTotal) + " m2",
+                fmtArea(r.plesterTotal) + " m²",
                 "kiri " + fmtArea(r.plesterLeft) + " + kanan "
-                        + fmtArea(r.plesterRight) + " m2"});
+                        + fmtArea(r.plesterRight) + " m²"});
         rows.add(new String[]{"Volume Acian",
-                fmtArea(r.acianTotal) + " m2",
+                fmtArea(r.acianTotal) + " m²",
                 "kiri " + fmtArea(r.acianLeft) + " + kanan "
-                        + fmtArea(r.acianRight) + " m2"});
+                        + fmtArea(r.acianRight) + " m²"});
         return rows;
     }
 
@@ -517,15 +517,15 @@ public final class Volume {
     public static List<String> formulaLines(Result r) {
         List<String> out = new ArrayList<>();
         out.add("Rumus: rata-rata tiap dimensi dari semua titik ukur STA. "
-                + "Pasangan kiri (m3) = (rata a1 + rata b1) / 2 x (rata H + rata t) "
+                + "Pasangan kiri (m³) = (rata a1 + rata b1) / 2 x (rata H + rata t) "
                 + "x panjang kiri; kanan memakai a2/b2.");
-        out.add("Plesteran/Acian (m2, dalam + atas) = (tinggi terpilih + rata a1 "
+        out.add("Plesteran/Acian (m², dalam + atas) = (tinggi terpilih + rata a1 "
                 + "kiri / rata a2 kanan) x panjang sisi. Tinggi: H saja / H + t / "
                 + "manual, dipilih terpisah. Panjang otomatis dari segmen per sisi "
                 + "(pengecualian mengurangi), bisa dioverride manual.");
-        out.add("Koefisien: pasangan batu 1:4 per m3 = batu 1,200 m3, semen "
-                + "163 kg, pasir 0,520 m3; plesteran 1:3 tebal 1,5 cm per m2 = "
-                + "semen 7,776 kg, pasir 0,023 m3; acian per m2 = semen 3,25 kg. "
+        out.add("Koefisien: pasangan batu 1:4 per m³ = batu 1,200 m³, semen "
+                + "163 kg, pasir 0,520 m³; plesteran 1:3 tebal 1,5 cm per m² = "
+                + "semen 7,776 kg, pasir 0,023 m³; acian per m² = semen 3,25 kg. "
                 + "Zak = 50 kg.");
         out.add("B1 = lebar bukaan atas saluran, B2 = lebar dasar saluran: "
                 + "tercatat opsional saja (B1*/B2*), tidak dipakai hitungan volume, "
