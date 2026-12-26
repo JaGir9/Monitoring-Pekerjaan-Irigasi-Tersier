@@ -1358,6 +1358,61 @@ public class LogicTest {
                 xlsxVol.contains("7.776") && xlsxVol.contains("AHSP Kementerian PUPR")
                         && xlsxVol.contains("Material Terpakai"));
 
+        // v2.4 STA titik otomatis + label tahap.
+        check("v2.4 isi 0+000 tampil STA 0+000",
+                Volume.displayPointName("0+000", 0).equals("STA 0+000"));
+        check("v2.4 isi 1+250,5 tampil STA 1+250,5",
+                Volume.displayPointName("1+250,5", 0).equals("STA 1+250,5"));
+        check("v2.4 sudah STA 0+025 tidak dobel",
+                Volume.displayPointName("STA 0+025", 0).equals("STA 0+025")
+                        && Volume.displayPointName("sta 0+025", 0).equals("STA 0+025"));
+        check("v2.4 nama bebas Titik A apa adanya",
+                Volume.displayPointName("Titik A", 0).equals("Titik A"));
+        check("v2.4 nama kosong label sopan Titik N",
+                Volume.displayPointName("", 2).equals("Titik 3")
+                        && Volume.displayPointName(null, 0).equals("Titik 1"));
+        check("v2.4 edit titik STA dilepas tidak dobel",
+                Volume.editPointName("STA 0+025").equals("0+025")
+                        && Volume.editPointName("0+025").equals("0+025")
+                        && Volume.editPointName("Titik A").equals("Titik A"));
+        Model.Project volTahap = proyekVolume();
+        Model.MeasurePoint tp1 = buatTitik(volTahap, "0+010",
+                0.30, 0.30, 0.40, 0.40, 0.40, 0.20);
+        tp1.stage = Volume.STAGE_PLESTER;
+        Model.MeasurePoint tp2 = buatTitik(volTahap, "0+020",
+                0.32, 0.32, 0.42, 0.42, 0.42, 0.20);
+        tp2.stage = Volume.STAGE_ACIAN;
+        volTahap.points.add(tp1); volTahap.points.add(tp2);
+        check("v2.4 label tahap tampil di baris titik dan STA otomatis",
+                Volume.pointLine(tp1, 0).contains("STA 0+010")
+                        && Volume.pointLine(tp1, 0).contains("Tahap: Plesteran")
+                        && Volume.pointLine(tp2, 1).contains("Tahap: Acian"));
+        check("v2.4 rata-rata tetap gabung semua tahap",
+                close(Volume.compute(volTahap).avgA1, 0.31)
+                        && Volume.compute(volTahap).pointCount == 2);
+        Workspace wTahap = Workspace.initial();
+        wTahap.activeProject().points.add(tp1);
+        Workspace wTahap2 = Workspace.fromJson(wTahap.toJson());
+        check("v2.4 tahap tersimpan roundtrip JSON",
+                wTahap2.activeProject().points.get(0).stage.equals("Plesteran")
+                        && wTahap2.activeProject().points.get(0).name.equals("0+010"));
+        String jsonV23 = "{\"version\":3,\"projects\":[{\"id\":1,\"label\":\"Pekerjaan 1\","
+                + "\"project\":{\"name\":\"X\",\"cpcl\":200,\"staStart\":0,\"staEnd\":200,"
+                + "\"points\":[{\"id\":101,\"name\":\"0+000\",\"date\":\"2026-01-01\","
+                + "\"a1\":0.3,\"a2\":0.3,\"b1\":0.4,\"b2\":0.4,\"h\":0.4,\"t\":0.2}]}}]}";
+        Workspace wV23 = Workspace.fromJson(jsonV23);
+        check("v2.4 migrasi v2.3 tanpa stage default Pasangan Batu STA tampil benar",
+                wV23.activeProject().points.get(0).stage.equals("Pasangan Batu")
+                        && Volume.pointLine(wV23.activeProject().points.get(0), 0)
+                                .contains("STA 0+000"));
+        check("v2.4 xlsx STA otomatis berumus dan dropdown tahap",
+                xlsxVol.contains("STA otomatis") && xlsxVol.contains("SEARCH(&quot;+&quot;,B")
+                        && xlsxVol.contains("Pasangan Batu,Plesteran,Acian")
+                        && xlsxVol.contains("Tahap titik"));
+        check("v2.4 teks detail volume STA otomatis dan tahap",
+                Volume.detailText(volTahap).contains("STA 0+010")
+                        && Volume.detailText(volTahap).contains("Tahap: Plesteran"));
+
         System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
         if (failed > 0) System.exit(1);
     }

@@ -939,7 +939,7 @@ public final class XlsxExport {
      */
     private static Sheet sheetVolume(Model.Project p, String label, Styles st) {
         Sheet s = new Sheet("Volume");
-        s.colWidths = new double[]{6, 26, 14, 11, 11, 11, 11, 11, 11, 11, 11};
+        s.colWidths = new double[]{6, 20, 14, 11, 11, 11, 11, 11, 11, 11, 11, 18, 16};
         s.freezeRow = 5;
         s.printTitleRows = 4;
         Volume.Result r = Volume.compute(p);
@@ -952,7 +952,10 @@ public final class XlsxExport {
                         + "sel HIJAU rumus jangan ditimpa. Edit dimensi titik, "
                         + "rata-rata/volume/material berubah otomatis. Hanya volume "
                         + "terpasang, tanpa material masuk/sisa. B1/B2 hanya tercatat, "
-                        + "tidak dipakai hitungan. " + Volume.SOURCE, 11);
+                        + "tidak dipakai hitungan. Kolom B cukup isi angka STA "
+                        + "(mis. 0+025), kolom L menampilkan STA otomatis berumus; "
+                        + "kolom M label tahap titik (keterangan saja). "
+                        + Volume.SOURCE, 13);
 
         int first = 5;
         int last = first + n + VOL_EXTRA_ROWS - 1;
@@ -985,12 +988,13 @@ public final class XlsxExport {
 
         // --- Tabel titik ukur ---
         s.put(3, 1, Cell.text("Titik Ukur STA (dimensi meter; B1/B2 tercatat opsional, tidak dipakai hitungan)", st.label()));
-        s.merge(3, 1, 3, 11);
-        headerRow(s, st, 4, "No", "Nama / STA titik", "Tanggal",
+        s.merge(3, 1, 3, 13);
+        headerRow(s, st, 4, "No", "STA titik\n(isi angka saja)", "Tanggal",
                 "a1\n(atas pasangan kiri)", "a2\n(atas pasangan kanan)",
                 "b1\n(bawah pasangan kiri)", "b2\n(bawah pasangan kanan)",
                 "H\n(tinggi)", "t", "B1 bukaan atas\nsaluran (tercatat)",
-                "B2 dasar\nsaluran (tercatat)");
+                "B2 dasar\nsaluran (tercatat)", "STA otomatis\n(rumus)",
+                "Tahap titik");
         for (int i = 0; i < n + VOL_EXTRA_ROWS; i++) {
             int row = first + i;
             Model.MeasurePoint pt = i < n ? p.points.get(i) : null;
@@ -998,7 +1002,7 @@ public final class XlsxExport {
                     "IF(AND(B" + row + "=\"\",D" + row + "=\"\"),\"\",ROW()-" + (first - 1) + ")",
                     pt == null ? 0 : i + 1, st.formulaHideZero()));
             if (pt != null) {
-                s.put(row, 2, Cell.text(pt.name, st.input()));
+                s.put(row, 2, Cell.text(Volume.editPointName(pt.name), st.input()));
                 if (pt.date != null && !pt.date.isEmpty())
                     s.put(row, 3, Cell.num(excelSerial(pt.date), st.inputDate()));
                 else
@@ -1010,13 +1014,25 @@ public final class XlsxExport {
                         : Cell.num(pt.capB1, st.inputNum3()));
                 s.put(row, 11, pt.capB2 == null ? Cell.blank(st.inputNum3())
                         : Cell.num(pt.capB2, st.inputNum3()));
+                s.put(row, 13, Cell.text(Volume.stageLabel(pt.stage), st.input()));
             } else {
                 s.put(row, 2, Cell.blank(st.input()));
                 s.put(row, 3, Cell.blank(st.inputDate()));
                 for (int c = 4; c <= 11; c++) s.put(row, c, Cell.blank(st.inputNum3()));
+                s.put(row, 13, Cell.text(Volume.STAGE_PASANGAN, st.input()));
             }
+            // STA otomatis berumus dari kolom B: angka STA diberi awalan
+            // "STA ", yang sudah ada STA tidak dobel, nama bebas apa adanya.
+            s.put(row, 12, Cell.formulaText(
+                    "IF(TRIM(B" + row + ")=\"\",\"\",IF(ISNUMBER(SEARCH(\"+\",B" + row
+                            + ")),IF(LEFT(TRIM(B" + row + "),3)=\"STA\",TRIM(B" + row
+                            + "),\"STA \"&TRIM(B" + row + ")),TRIM(B" + row + ")))",
+                    pt == null ? "" : Volume.displayPointName(pt.name, i),
+                    st.formulaText()));
+            s.validations.add(new String[]{"M" + row,
+                    "\"Pasangan Batu,Plesteran,Acian\""});
         }
-        s.autoFilter = "A4:K" + last;
+        s.autoFilter = "A4:M" + last;
         // Rata-rata AVERAGE dari semua titik (baris kosong tidak dihitung).
         s.put(avgRow, 1, Cell.text("Rata-rata dari semua titik (rumus)", st.label()));
         s.merge(avgRow, 1, avgRow, 3);
@@ -1035,7 +1051,7 @@ public final class XlsxExport {
         s.put(countRow, 4, Cell.formula("COUNT(D$" + first + ":D$" + last + ")",
                 n, st.formula()));
         s.put(countRow, 5, Cell.text("titik. Tanpa titik volume = 0.", st.note()));
-        s.merge(countRow, 5, countRow, 11);
+        s.merge(countRow, 5, countRow, 13);
 
         // --- Pengaturan ---
         sectionRow(s, st, setSection, "Pengaturan Volume");
@@ -1528,7 +1544,10 @@ public final class XlsxExport {
                         + "sheet Lokasi. Kumulatif hanya menggabungkan gambar segmen yang "
                         + "nyambung di aplikasi; data segmen di Excel tetap per segmen asli "
                         + "beserta tanggal updatenya.",
-                "10. Sheet Volume: titik ukur STA diisi di sel kuning (nama/STA titik, "
+                "10. Sheet Volume: titik ukur STA diisi di sel kuning (kolom B cukup "
+                        + "angka STA mis. 0+025, kolom L menampilkan STA otomatis "
+                        + "berumus, kolom M label tahap Pasangan Batu/Plesteran/Acian "
+                        + "keterangan saja, "
                         + "tanggal, a1/a2 lebar atas pasangan, b1/b2 lebar bawah pasangan, "
                         + "H, t, B1 bukaan atas saluran dan B2 dasar saluran tercatat "
                         + "opsional). Baris kosong "

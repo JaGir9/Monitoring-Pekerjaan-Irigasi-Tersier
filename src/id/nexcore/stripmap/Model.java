@@ -155,8 +155,13 @@ public final class Model {
      */
     public static class MeasurePoint {
         public long id;
-        /** Nama / STA titik, teks bebas mis. "STA 0+025". */
+        /** Isian pengguna: cukup angka STA mis. "0+025" (tampil
+         *  otomatis "STA 0+025"), atau nama bebas mis. "Titik A". */
         public String name = "";
+        /** Label tahap saat titik diukur (v2.4): Pasangan Batu /
+         *  Plesteran / Acian. Hanya keterangan; rata-rata dan volume
+         *  tetap digabung dari semua titik. Data lama default ini. */
+        public String stage = "Pasangan Batu";
         /** Tanggal ukur ISO yyyy-MM-dd. */
         public String date = "";
         public double a1, a2, b1, b2, h, t;

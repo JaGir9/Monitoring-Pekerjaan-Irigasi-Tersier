@@ -263,11 +263,58 @@ public final class Volume {
         return v == null ? "" : fmt(v);
     }
 
+    // ---------- STA otomatis + label tahap titik (v2.4) ----------
+    public static final String STAGE_PASANGAN = "Pasangan Batu";
+    public static final String STAGE_PLESTER = "Plesteran";
+    public static final String STAGE_ACIAN = "Acian";
+    public static final String[] STAGES = {STAGE_PASANGAN, STAGE_PLESTER, STAGE_ACIAN};
+
+    private static final java.util.regex.Pattern STA_PATTERN =
+            java.util.regex.Pattern.compile(
+                    "(?i)^(?:STA\\s*)?(\\d+\\+\\d+(?:[.,]\\d+)?)$");
+
+    /** Label tahap ternormalisasi; kosong/asing -> Pasangan Batu. */
+    public static String stageLabel(String stage) {
+        if (stage != null) {
+            String s = stage.trim();
+            for (String known : STAGES)
+                if (known.equalsIgnoreCase(s)) return known;
+        }
+        return STAGE_PASANGAN;
+    }
+
+    public static int stageIndex(String stage) {
+        String label = stageLabel(stage);
+        for (int i = 0; i < STAGES.length; i++)
+            if (STAGES[i].equals(label)) return i;
+        return 0;
+    }
+
+    /**
+     * Nama titik untuk ditampilkan: isian angka STA "0+000" otomatis
+     * menjadi "STA 0+000"; sudah ada "STA" tidak dobel; nama bebas
+     * apa adanya; kosong -> "Titik N".
+     */
+    public static String displayPointName(String name, int index) {
+        String s = name == null ? "" : name.trim();
+        if (s.isEmpty()) return "Titik " + (index + 1);
+        java.util.regex.Matcher m = STA_PATTERN.matcher(s);
+        if (m.matches()) return "STA " + m.group(1);
+        return s;
+    }
+
+    /** Isian form saat edit: awalan STA dilepas agar tidak dobel. */
+    public static String editPointName(String name) {
+        String s = name == null ? "" : name.trim();
+        java.util.regex.Matcher m = STA_PATTERN.matcher(s);
+        return m.matches() ? m.group(1) : s;
+    }
+
     public static String pointLine(Model.MeasurePoint pt, int index) {
         StringBuilder sb = new StringBuilder();
         sb.append(index + 1).append(". ");
-        sb.append(pt.name == null || pt.name.trim().isEmpty()
-                ? "Titik " + (index + 1) : pt.name.trim());
+        sb.append(displayPointName(pt.name, index));
+        sb.append(" • Tahap: ").append(stageLabel(pt.stage));
         sb.append(" • ").append(pt.date == null || pt.date.isEmpty()
                 ? "tanggal belum diisi" : Logic.formatDateId(pt.date));
         sb.append("\n   a1 ").append(fmt(pt.a1)).append(" • a2 ").append(fmt(pt.a2))

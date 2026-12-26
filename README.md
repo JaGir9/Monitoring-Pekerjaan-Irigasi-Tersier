@@ -59,8 +59,12 @@ sudah tersimpan.
   progress bar berwarna.
 - **Volume terpasang dari titik ukur STA** (di bawah rekap): tambah /
   edit / hapus titik ukur per pekerjaan, tersimpan lokal dan bisa
-  dilanjutkan kapan pun. Tiap titik berisi nama/STA titik (teks bebas),
-  tanggal ukur, dan dimensi penampang meter koma desimal: a1, a2
+  dilanjutkan kapan pun. Tiap titik berisi STA titik (cukup ketik
+  angkanya, misalnya `0+025`, tulisan **STA** ditambah otomatis menjadi
+  `STA 0+025` di daftar titik dan semua ekspor; nama bebas seperti
+  `Titik A` tetap apa adanya), label tahap saat titik diukur
+  (**Pasangan Batu / Plesteran / Acian**, hanya keterangan — rata-rata
+  dan volume tetap digabung dari semua titik), tanggal ukur, dan dimensi penampang meter koma desimal: a1, a2
   (lebar atas pasangan kiri/kanan), b1, b2 (lebar bawah pasangan
   kiri/kanan), H, t, serta B1 (lebar bukaan atas saluran) dan B2
   (lebar dasar saluran) yang opsional. B1/B2 hanya dimensi tercatat:
@@ -109,7 +113,8 @@ sudah tersimpan.
     (panjang + teks STA + peringatan tumpang tindih + ringkasan),
     Pengecualian (panjang + penanda kena per jenis + ringkasan),
     Rekap (SUMIFS selesai, SUMPRODUCT pengecualian, target bersih,
-    sisa, progres per sisi dan total m lari), Volume (titik ukur,
+    sisa, progres per sisi dan total m lari), Volume (titik ukur dengan
+    kolom STA otomatis berumus dan dropdown label tahap,
     rata-rata AVERAGE, panjang dari Rekap/override, volume
     pasangan/plester/acian, material dari koefisien kuning yang bisa
     diedit, rumus + sumber AHSP PUPR/SNI), Sisa & Celah (panjang +

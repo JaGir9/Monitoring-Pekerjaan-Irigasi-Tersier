@@ -1015,8 +1015,10 @@ public class MainActivity extends Activity {
     /** Form titik ukur: dialog tidak tertutup bila validasi gagal. */
     private void showPointDialog(Model.MeasurePoint existing) {
         LinearLayout box = formBox();
-        EditText name = input("Mis. STA 0+025",
-                existing != null ? existing.name : "", false);
+        EditText name = input("0+025",
+                existing != null ? Volume.editPointName(existing.name) : "", false);
+        Spinner stageSp = spinner(java.util.Arrays.asList(Volume.STAGES),
+                existing != null ? Volume.stageIndex(existing.stage) : 0);
         String todayIso = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
                 .format(new java.util.Date());
         EditText dateInput = input("Tanggal ukur, mis. 26-12-2026",
@@ -1050,8 +1052,12 @@ public class MainActivity extends Activity {
         EditText capB2 = input("B2 lebar dasar saluran (m, boleh kosong)",
                 existing != null ? Volume.dimText(existing.capB2) : "", true);
 
-        box.addView(tv("Nama / STA titik (teks bebas)", 13, true, 0xFF37474F));
+        box.addView(tv("STA titik (cukup angka, tulisan STA otomatis; "
+                + "atau nama bebas mis. Titik A)", 13, true, 0xFF37474F));
         box.addView(name);
+        box.addView(tv("Tahap saat titik diukur (keterangan saja, "
+                + "rata-rata tetap digabung semua titik)", 13, true, 0xFF37474F));
+        box.addView(stageSp);
         box.addView(tv("Tanggal ukur", 13, true, 0xFF37474F));
         box.addView(dateInput);
         box.addView(pickDate);
@@ -1091,6 +1097,7 @@ public class MainActivity extends Activity {
                                 ? existing : new Model.MeasurePoint();
                         if (existing == null) pt.id = project.newId();
                         pt.name = name.getText().toString().trim();
+                        pt.stage = Volume.STAGES[stageSp.getSelectedItemPosition()];
                         pt.date = dateIso;
                         pt.a1 = va1; pt.a2 = va2; pt.b1 = vb1; pt.b2 = vb2;
                         pt.h = vh; pt.t = vt;
@@ -2524,7 +2531,7 @@ public class MainActivity extends Activity {
         Volume.Result vr = Volume.compute(project);
         sb.append("\nVOLUME TERPASANG\n");
         sb.append("TITIK UKUR STA\n");
-        sb.append("No;Nama / STA titik;Tanggal;a1 lebar atas pasangan kiri (m);"
+        sb.append("No;STA titik;Tahap;Tanggal;a1 lebar atas pasangan kiri (m);"
                 + "a2 lebar atas pasangan kanan (m);b1 lebar bawah pasangan kiri (m);"
                 + "b2 lebar bawah pasangan kanan (m);H (m);t (m);"
                 + "B1 lebar bukaan atas saluran tercatat (m);"
@@ -2532,7 +2539,8 @@ public class MainActivity extends Activity {
         for (int i = 0; i < project.points.size(); i++) {
             Model.MeasurePoint pt = project.points.get(i);
             sb.append(i + 1).append(";")
-                    .append(csvCell(pt.name)).append(";")
+                    .append(csvCell(Volume.displayPointName(pt.name, i))).append(";")
+                    .append(csvCell(Volume.stageLabel(pt.stage))).append(";")
                     .append(pt.date == null || pt.date.isEmpty()
                             ? "" : Logic.formatDateId(pt.date)).append(";")
                     .append(trimNumber(pt.a1)).append(";")
