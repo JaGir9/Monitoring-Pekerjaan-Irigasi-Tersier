@@ -1,0 +1,17 @@
+# Build output
+build/
+*.apk
+*.aab
+*.idsig
+
+# Signing keys — never commit
+debug.keystore
+*.keystore
+*.jks
+keystore.properties
+local.properties
+
+# IDE / OS
+.idea/
+*.iml
+.DS_Store

@@ -1,0 +1,1099 @@
+package id.nexcore.stripmap;
+
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
+
+/** Tes logika JVM bernama. Setiap kasus dihitung satu. */
+public class LogicTest {
+    static int passed = 0, failed = 0;
+
+    static void check(String name, boolean ok) {
+        if (ok) { passed++; System.out.println("LULUS  " + name); }
+        else { failed++; System.out.println("GAGAL  " + name); }
+    }
+
+    static boolean close(double a, double b) { return Math.abs(a - b) < 1e-6; }
+
+    static Logic.Interval iv(double s, double e) { return new Logic.Interval(s, e); }
+
+    public static void main(String[] args) {
+        // Parse STA
+        check("parse 0+000 = 0", close(Logic.parseSta("0+000"), 0));
+        check("parse 0+125 = 125", close(Logic.parseSta("0+125"), 125));
+        check("parse 125 polos = 125", close(Logic.parseSta("125"), 125));
+        check("parse 0+125.5 titik desimal", close(Logic.parseSta("0+125.5"), 125.5));
+        check("parse 0+125,5 koma desimal", close(Logic.parseSta("0+125,5"), 125.5));
+        check("parse 1+250 = 1250", close(Logic.parseSta("1+250"), 1250));
+        check("parse STA invalid ditolak", throwsParse("abc"));
+        check("parse STA negatif ditolak", throwsParse("-5"));
+
+        // Format STA
+        check("format 125 -> 0+125", Logic.formatSta(125).equals("0+125"));
+        check("format 125.5 -> 0+125,5", Logic.formatSta(125.5).equals("0+125,5"));
+        check("format 1250 -> 1+250", Logic.formatSta(1250).equals("1+250"));
+        check("format 0 -> 0+000", Logic.formatSta(0).equals("0+000"));
+
+        // Panjang segmen
+        check("panjang dari STA 0+060-0+080 = 20",
+                close(iv(Logic.parseSta("0+060"), Logic.parseSta("0+080")).length(), 20));
+        check("STA akhir dari awal+panjang 50+50=100",
+                close(Logic.endFromLength(50, 50), 100));
+        check("panjang nol ditolak", throwsLength());
+
+        // Validasi
+        check("validasi STA akhir<=awal ditolak", Logic.validateRange(80, 80) != null);
+        check("validasi STA akhir<awal ditolak", Logic.validateRange(80, 60) != null);
+        check("validasi rentang benar diterima", Logic.validateRange(60, 80) == null);
+
+        // Gabung interval tumpang tindih
+        List<Logic.Interval> merged = Logic.merge(Arrays.asList(iv(0, 60), iv(40, 100), iv(150, 200)));
+        check("gabung tumpang tindih jadi 2 interval", merged.size() == 2);
+        check("total gabungan tidak dobel hitung = 150",
+                close(Logic.totalLength(Arrays.asList(iv(0, 60), iv(40, 100), iv(150, 200))), 150));
+        check("interval bersentuhan tergabung",
+                Logic.merge(Arrays.asList(iv(0, 50), iv(50, 100))).size() == 1);
+
+        // Deteksi celah tengah
+        List<Logic.Interval> gaps = Logic.gaps(0, 200,
+                Arrays.asList(iv(0, 60), iv(88, 200)), Arrays.asList(iv(80, 88)));
+        check("celah tengah terdeteksi 1", gaps.size() == 1);
+        check("celah tengah 0+060-0+080 = 20 m",
+                gaps.size() == 1 && close(gaps.get(0).start, 60) && close(gaps.get(0).end, 80)
+                        && close(gaps.get(0).length(), 20));
+        check("tanpa segmen celah = seluruh rentang",
+                Logic.gaps(0, 200, new ArrayList<>(), new ArrayList<>()).size() == 1);
+
+        // Contoh utama: plesteran kiri + jalan umum
+        Logic.Recap r = Logic.recap(0, 200,
+                Arrays.asList(iv(0, 60), iv(88, 200)), Arrays.asList(iv(80, 88)));
+        check("contoh target bersih 192", close(r.targetBersih, 192));
+        check("contoh selesai 172", close(r.selesai, 172));
+        check("contoh belum 20", close(r.belum, 20));
+        check("contoh pengecualian 8", close(r.exclusionLength, 8));
+        check("contoh progres 89,6%", Logic.formatPercent(r.persen).equals("89,6%"));
+
+        // Pengecualian mengurangi target, bukan menambah belum
+        Logic.Recap r2 = Logic.recap(0, 200, Arrays.asList(iv(0, 192)), Arrays.asList(iv(80, 88)));
+        check("segmen menabrak pengecualian tidak dobel: selesai 184", close(r2.selesai, 184));
+        check("belum sesudah pengecualian = 8", close(r2.belum, 8));
+
+        // Sisi Keduanya
+        check("Keduanya masuk kiri+kanan", Logic.expandSides(Logic.SIDE_BOTH).size() == 2
+                && Logic.expandSides(Logic.SIDE_BOTH).contains(Logic.SIDE_LEFT)
+                && Logic.expandSides(Logic.SIDE_BOTH).contains(Logic.SIDE_RIGHT));
+        check("Kiri hanya kiri", Logic.expandSides(Logic.SIDE_LEFT).size() == 1);
+        check("sisi lawan kiri adalah kanan",
+                Logic.oppositeSide(Logic.SIDE_LEFT).equals(Logic.SIDE_RIGHT));
+
+        // Warna
+        int biru = Logic.parseHexColor("#1E88E5");
+        check("parse hex warna", (biru & 0xFFFFFF) == 0x1E88E5);
+        check("format hex warna", Logic.toHexColor(biru).equals("#1E88E5"));
+        check("warna sama terdeteksi mirip", Logic.isSimilarColor(biru, biru));
+        check("warna hampir sama terdeteksi mirip",
+                Logic.isSimilarColor(biru, Logic.parseHexColor("#1E88E0")));
+        check("biru vs hijau default tidak mirip",
+                !Logic.isSimilarColor(biru, Logic.parseHexColor("#43A047")));
+        check("cokelat vs oranye default tidak mirip",
+                !Logic.isSimilarColor(Logic.parseHexColor("#8D5A2B"), Logic.parseHexColor("#F28C28")));
+        int baru = Logic.nextUnusedColor(Arrays.asList(
+                Logic.parseHexColor("#8D5A2B"), Logic.parseHexColor("#F28C28"),
+                biru, Logic.parseHexColor("#43A047")));
+        check("jenis baru dapat warna belum dipakai/mirip",
+                !Logic.isSimilarColor(baru, biru)
+                        && !Logic.isSimilarColor(baru, Logic.parseHexColor("#43A047")));
+
+        // Tumpang tindih
+        check("deteksi tumpang tindih segmen vs pengecualian",
+                Logic.anyOverlap(Arrays.asList(iv(0, 100)), Arrays.asList(iv(80, 88))));
+        check("tidak tumpang tindih bila bersentuhan di ujung",
+                !Logic.anyOverlap(Arrays.asList(iv(0, 80)), Arrays.asList(iv(80, 88))));
+
+
+        // ---------- Multi pekerjaan / lokasi (v1.1) ----------
+        String v1json = "{\"version\":1,\"name\":\"Saluran Contoh\",\"di\":\"D.I. Contoh\","
+                + "\"poktan\":\"PokTan Contoh\",\"staStart\":0,\"staEnd\":250,\"nextId\":120,"
+                + "\"colorUnfinished\":-1431658,\"colorExclusion\":-13158644,\"colorUnfilled\":-4342338,"
+                + "\"types\":[{\"id\":3,\"name\":\"Plesteran\",\"color\":-14776027,\"defaultColor\":-14776027}],"
+                + "\"segments\":[{\"id\":101,\"side\":\"LEFT\",\"typeId\":3,\"start\":0,\"end\":60,\"note\":\"lama\"}],"
+                + "\"exclusions\":[{\"id\":102,\"side\":\"BOTH\",\"start\":80,\"end\":88,\"reason\":\"Jalan Umum\",\"note\":\"\"}],"
+                + "\"markedGaps\":[{\"side\":\"LEFT\",\"typeId\":3,\"start\":60,\"end\":80}]}";
+        Workspace mig = Workspace.fromJson(v1json);
+        check("migrasi v1 jadi satu Pekerjaan 1",
+                mig.entries.size() == 1 && mig.activeEntry().label.equals("Pekerjaan 1"));
+        check("migrasi v1 data proyek terbawa utuh",
+                mig.activeProject().name.equals("Saluran Contoh")
+                        && mig.activeProject().poktan.equals("PokTan Contoh")
+                        && close(mig.activeProject().staEnd, 250)
+                        && mig.activeProject().segments.size() == 1
+                        && mig.activeProject().exclusions.size() == 1
+                        && mig.activeProject().markedGaps.size() == 1);
+        check("migrasi v1 warna terbawa", mig.activeProject().types.get(0).color == -14776027);
+
+        Workspace w = Workspace.fromJson(v1json);
+        Workspace.Entry kedua = w.addNew();
+        check("pekerjaan baru bernama Pekerjaan 2 dan aktif",
+                kedua.label.equals("Pekerjaan 2") && w.activeEntry() == kedua
+                        && w.entries.size() == 2);
+        check("pekerjaan baru kosong dengan jenis default",
+                kedua.project.segments.isEmpty() && kedua.project.types.size() == 4);
+        kedua.project.name = "Saluran Contoh Dua";
+        kedua.project.staEnd = 600;
+        Model.Segment segBaru = new Model.Segment();
+        segBaru.id = kedua.project.newId(); segBaru.side = Logic.SIDE_RIGHT;
+        segBaru.typeId = 4; segBaru.start = 0; segBaru.end = 40; segBaru.note = "";
+        kedua.project.segments.add(segBaru);
+        w.setActive(w.entries.get(0).id);
+        check("pindah pekerjaan tidak mencampur data",
+                w.activeProject().name.equals("Saluran Contoh")
+                        && w.activeProject().segments.size() == 1
+                        && close(w.activeProject().staEnd, 250));
+        check("nama ekspor memakai pekerjaan aktif",
+                w.exportBaseName().startsWith("Pekerjaan-1"));
+        w.setActive(kedua.id);
+        check("nama ekspor berubah mengikuti pekerjaan aktif",
+                w.exportBaseName().startsWith("Pekerjaan-2"));
+
+        Workspace.Entry salinan = w.duplicate(kedua.id);
+        check("duplikat jadi aktif dengan label salinan unik",
+                salinan.label.equals("Pekerjaan 2 (salinan)") && w.activeEntry() == salinan);
+        salinan.project.segments.get(0).end = 99;
+        salinan.project.types.get(0).color = 0xFF000000;
+        check("ubah salinan tidak mengubah aslinya",
+                close(kedua.project.segments.get(0).end, 40)
+                        && kedua.project.types.get(0).color != 0xFF000000);
+        Workspace.Entry salinan2 = w.duplicate(kedua.id);
+        check("duplikat kedua labelnya tidak bentrok",
+                salinan2.label.equals("Pekerjaan 2 (salinan) 2"));
+
+        check("ganti nama kosong ditolak", !w.rename(kedua.id, "  "));
+        check("ganti nama lokasi diterima", w.rename(kedua.id, "PokTan Contoh Dua")
+                && kedua.label.equals("PokTan Contoh Dua"));
+        Workspace.Entry ketiga = w.addNew();
+        check("nama default tidak bentrok sesudah ganti nama",
+                ketiga.label.equals("Pekerjaan 2") || ketiga.label.equals("Pekerjaan 3"));
+
+        String v2json = w.toJson();
+        Workspace pulih = Workspace.fromJson(v2json);
+        check("roundtrip v2 jumlah pekerjaan dan aktif terbawa",
+                pulih.entries.size() == w.entries.size()
+                        && pulih.activeEntry().label.equals(w.activeEntry().label));
+        check("roundtrip v2 isi tiap pekerjaan terpisah",
+                pulih.entries.get(0).project.name.equals("Saluran Contoh")
+                        && pulih.entryById(kedua.id).project.name.equals("Saluran Contoh Dua"));
+
+        Workspace satu = Workspace.initial();
+        check("hapus pekerjaan terakhir dicegah",
+                !satu.delete(satu.activeId) && satu.entries.size() == 1);
+        check("instalasi baru Pekerjaan 1 kosong/0",
+                satu.activeEntry().label.equals("Pekerjaan 1")
+                        && satu.activeProject().name.isEmpty()
+                        && satu.activeProject().kabupaten.isEmpty()
+                        && satu.activeProject().kecamatan.isEmpty()
+                        && satu.activeProject().desa.isEmpty()
+                        && satu.activeProject().di.isEmpty()
+                        && satu.activeProject().poktan.isEmpty()
+                        && close(satu.activeProject().cpcl, 0)
+                        && close(satu.activeProject().staStart, 0)
+                        && close(satu.activeProject().staEnd, 0)
+                        && close(satu.activeProject().totalMLari(), 0)
+                        && satu.activeProject().segments.isEmpty()
+                        && satu.activeProject().exclusions.isEmpty()
+                        && satu.activeProject().markedGaps.isEmpty());
+        Logic.RecapTotal rekapKosong = Logic.recapTotal(0, 0, 0,
+                new ArrayList<>(), new ArrayList<>(), new ArrayList<>(), new ArrayList<>());
+        check("rekap instalasi baru semua 0",
+                close(rekapKosong.selesaiTotal, 0) && close(rekapKosong.sisaTotal, 0)
+                        && close(rekapKosong.totalBersih, 0)
+                        && Logic.formatPercent(rekapKosong.persenTotal).equals("0,0%"));
+        Workspace hapus = Workspace.fromJson(v1json);
+        Workspace.Entry h2 = hapus.addNew();
+        check("hapus pekerjaan aktif pindah ke tetangga",
+                hapus.delete(h2.id) && hapus.entries.size() == 1
+                        && hapus.activeEntry().label.equals("Pekerjaan 1"));
+        check("JSON rusak jatuh ke Pekerjaan 1 kosong",
+                Workspace.fromJson("{rusak").entries.size() == 1);
+        Workspace reset = Workspace.fromJson(v1json);
+        reset.addNew();
+        reset.replaceActiveProject(Model.emptyProject());
+        check("reset hanya mengosongkan pekerjaan aktif",
+                reset.activeProject().segments.isEmpty()
+                        && reset.entries.get(0).project.segments.size() == 1);
+
+        // ---------- Lokasi + CPCL m lari (v1.2) ----------
+        check("CPCL 10 -> total 20 m lari", close(Logic.totalMLari(10), 20));
+        check("CPCL 720 -> total 1.440 m lari", close(Logic.totalMLari(720), 1440));
+        check("format 1440 -> 1.440", Logic.formatNumberId(1440).equals("1.440"));
+        check("format CPCL 720 m", Logic.formatMeters(720).equals("720 m"));
+        check("parse CPCL 720", close(Logic.parseCpcl("720"), 720));
+        check("parse CPCL koma desimal 720,5", close(Logic.parseCpcl("720,5"), 720.5));
+        check("parse CPCL dengan satuan m", close(Logic.parseCpcl("720 m"), 720));
+        check("CPCL nol ditolak", throwsCpcl("0"));
+        check("CPCL negatif ditolak", throwsCpcl("-10"));
+        check("CPCL bukan angka ditolak", throwsCpcl("abc"));
+        check("STA akhir otomatis 0+000 + CPCL 720 = 0+720",
+                Logic.formatSta(Logic.staEndFromCpcl(0, 720)).equals("0+720"));
+        check("STA akhir otomatis dari 0+100 + CPCL 720 = 0+820",
+                Logic.formatSta(Logic.staEndFromCpcl(100, 720)).equals("0+820"));
+
+        // Rekap total: CPCL 720, jalan umum keduanya 620-640 (20 m/sisi)
+        Logic.RecapTotal rt = Logic.recapTotal(720, 0, 720,
+                Arrays.asList(iv(0, 600), iv(640, 720)),
+                Arrays.asList(iv(0, 360)),
+                Arrays.asList(iv(620, 640)), Arrays.asList(iv(620, 640)));
+        check("rekap total target kotor 1.440 m lari", close(rt.totalKotor, 1440));
+        check("rekap total target kiri/kanan masing-masing 720",
+                close(rt.targetKiriKotor, 720) && close(rt.targetKananKotor, 720));
+        check("pengecualian mengurangi total bersih jadi 1.400",
+                close(rt.totalBersih, 1400) && close(rt.pengecualianKiri, 20)
+                        && close(rt.pengecualianKanan, 20));
+        check("selesai total kiri 680 + kanan 360 = 1.040 m lari",
+                close(rt.selesaiKiri, 680) && close(rt.selesaiKanan, 360)
+                        && close(rt.selesaiTotal, 1040));
+        check("sisa total 360 m lari", close(rt.sisaTotal, 360));
+        check("persen total 1040/1400 = 74,3%",
+                Logic.formatPercent(rt.persenTotal).equals("74,3%"));
+        Logic.RecapTotal rt10 = Logic.recapTotal(10, 0, 10,
+                Arrays.asList(iv(0, 10)), Arrays.asList(iv(0, 10)),
+                new ArrayList<>(), new ArrayList<>());
+        check("CPCL 10 selesai penuh 20/20 m lari 100%",
+                close(rt10.selesaiTotal, 20) && close(rt10.totalBersih, 20)
+                        && Logic.formatPercent(rt10.persenTotal).equals("100,0%"));
+
+        // Migrasi v1.1 (v2 JSON tanpa field lokasi/CPCL)
+        String v11json = "{\"version\":2,\"activeId\":1,\"nextEntryId\":2,\"projects\":[{"
+                + "\"id\":1,\"label\":\"Pekerjaan 1\",\"project\":{\"version\":1,"
+                + "\"name\":\"Saluran Lama\",\"di\":\"D.I. Contoh\",\"poktan\":\"PokTan Contoh\","
+                + "\"staStart\":0,\"staEnd\":250,\"nextId\":120,"
+                + "\"types\":[{\"id\":3,\"name\":\"Plesteran\",\"color\":-14776027,\"defaultColor\":-14776027}],"
+                + "\"segments\":[{\"id\":101,\"side\":\"LEFT\",\"typeId\":3,\"start\":0,\"end\":60,\"note\":\"\"}],"
+                + "\"exclusions\":[],\"markedGaps\":[]}}]}";
+        Workspace mig11 = Workspace.fromJson(v11json);
+        check("migrasi v1.1 kabupaten kosong bila tidak ada di data lama",
+                mig11.activeProject().kabupaten.isEmpty());
+        check("migrasi v1.1 kecamatan/desa kosong",
+                mig11.activeProject().kecamatan.isEmpty() && mig11.activeProject().desa.isEmpty());
+        check("migrasi v1.1 CPCL diturunkan dari STA lama 250",
+                close(mig11.activeProject().cpcl, 250)
+                        && close(mig11.activeProject().totalMLari(), 500));
+        check("migrasi v1.1 data lama utuh",
+                mig11.activeProject().segments.size() == 1
+                        && mig11.activeProject().di.equals("D.I. Contoh")
+                        && close(mig11.activeProject().staEnd, 250));
+        check("migrasi v1.0 CPCL diturunkan 250 dan kabupaten kosong",
+                close(mig.activeProject().cpcl, 250)
+                        && mig.activeProject().kabupaten.isEmpty());
+
+        // Kepala lokasi dari isian pengguna (data contoh umum)
+        Model.Project contoh = Model.emptyProject();
+        contoh.name = "Rehabilitasi Jaringan Tersier";
+        contoh.kabupaten = "Kabupaten Contoh"; contoh.kecamatan = "Kecamatan Contoh";
+        contoh.desa = "Desa Contoh"; contoh.di = "Contoh"; contoh.poktan = "Contoh";
+        contoh.cpcl = 100; contoh.staStart = 0; contoh.syncStaEndFromCpcl();
+        String header = Model.locationHeader(contoh);
+        check("kepala lokasi berisi format lengkap",
+                header.contains("LOKASI PEKERJAAN")
+                        && header.contains("• Nama Pekerjaan : Rehabilitasi Jaringan Tersier")
+                        && header.contains("• Kabupaten : Kabupaten Contoh")
+                        && header.contains("• Kecamatan : Kecamatan Contoh")
+                        && header.contains("• Desa : Desa Contoh")
+                        && header.contains("• D.I. : Contoh")
+                        && header.contains("• PokTan : Contoh")
+                        && header.contains("• CPCL : 100 m (kiri 100 m + kanan 100 m = 200 m lari)")
+                        && header.contains("• STA : 0+000 – 0+100"));
+        Model.Project kosong = Model.emptyProject();
+        check("kepala lokasi kosong hanya judul dan STA 0",
+                !Model.locationHeader(kosong).contains("Kecamatan")
+                        && !Model.locationHeader(kosong).contains("Kabupaten")
+                        && Model.locationHeader(kosong).contains("STA : 0+000 – 0+000"));
+        check("ringkasan chip lokasi PokTan + D.I.",
+                contoh.locationShort().equals("PokTan Contoh • D.I. Contoh"));
+
+        // Roundtrip format baru + mode manual CPCL kosong dipertahankan
+        Workspace wBaru = Workspace.initial();
+        wBaru.activeProject().kecamatan = "Kecamatan Contoh";
+        wBaru.activeProject().poktan = "Contoh";
+        wBaru.activeProject().cpcl = 100; wBaru.activeProject().syncStaEndFromCpcl();
+        Workspace pulihBaru = Workspace.fromJson(wBaru.toJson());
+        check("roundtrip v3 field lokasi dan CPCL terbawa",
+                pulihBaru.activeProject().kecamatan.equals("Kecamatan Contoh")
+                        && close(pulihBaru.activeProject().cpcl, 100)
+                        && close(pulihBaru.activeProject().staEnd, 100));
+        check("nama ekspor memakai PokTan isian pengguna",
+                wBaru.exportBaseName().equals("Pekerjaan-1-Contoh"));
+        check("data lama termigrasi utuh tidak dikosongkan",
+                mig.entries.size() == 1 && mig.activeProject().segments.size() == 1
+                        && mig.activeProject().exclusions.size() == 1
+                        && close(mig.activeProject().staEnd, 250));
+        Model.Project manual = Model.emptyProject();
+        manual.cpcl = 0; manual.staStart = 0; manual.staEnd = 333;
+        Workspace wManual = new Workspace();
+        wManual.entries.add(new Workspace.Entry(1, "Pekerjaan 1", manual));
+        Workspace pulihManual = Workspace.fromJson(wManual.toJson());
+        check("mode STA akhir manual (CPCL kosong) dipertahankan",
+                close(pulihManual.activeProject().cpcl, 0)
+                        && close(pulihManual.activeProject().staEnd, 333)
+                        && close(pulihManual.activeProject().effectiveCpcl(), 333));
+
+
+        // ---------- Pengecualian per jenis pekerjaan (v1.3) ----------
+        // Skenario contoh umum: CPCL 200, Eksisting Lama kanan 5,2 m.
+        Model.Project contohP = Model.emptyProject();
+        contohP.cpcl = 200; contohP.staStart = 0; contohP.syncStaEndFromCpcl();
+        Model.Exclusion eks = new Model.Exclusion();
+        eks.id = contohP.newId(); eks.side = Logic.SIDE_RIGHT;
+        eks.start = 72; eks.end = 77.2; eks.reason = "Eksisting Lama";
+        eks.typeIds = new ArrayList<>(Arrays.asList(3L)); // Plesteran saja
+        contohP.exclusions.add(eks);
+        check("cakupan satu jenis: hanya Plesteran yang terkena",
+                eks.appliesTo(3) && !eks.appliesTo(1) && !eks.appliesTo(2) && !eks.appliesTo(4));
+        check("label cakupan satu jenis 'Plesteran saja'",
+                Model.exclusionScopeLabel(contohP, eks).equals("Plesteran saja"));
+        check("baris pengecualian menyebut cakupan dan STA",
+                Model.exclusionLine(contohP, eks).equals(
+                        "Eksisting Lama \u2022 Kanan \u2022 Plesteran \u2022 STA 0+072 - STA 0+077,2 (5,2 m)"));
+        Logic.Recap plesterKanan = Logic.recap(0, 200,
+                contohP.segmentIntervals(Logic.SIDE_RIGHT, 3),
+                contohP.exclusionIntervals(Logic.SIDE_RIGHT, 3));
+        check("target bersih Plesteran kanan 200-5,2 = 194,8",
+                close(plesterKanan.targetBersih, 194.8) && close(plesterKanan.exclusionLength, 5.2));
+        for (long tid : new long[]{1, 2, 4}) {
+            Logic.Recap rr = Logic.recap(0, 200,
+                    contohP.segmentIntervals(Logic.SIDE_RIGHT, tid),
+                    contohP.exclusionIntervals(Logic.SIDE_RIGHT, tid));
+            check("target bersih jenis " + tid + " kanan tetap penuh 200",
+                    close(rr.targetBersih, 200) && close(rr.exclusionLength, 0));
+        }
+        Logic.RecapTotal rtPlester = Logic.recapTotal(200, 0, 200,
+                contohP.segmentIntervals(Logic.SIDE_LEFT, 3),
+                contohP.segmentIntervals(Logic.SIDE_RIGHT, 3),
+                contohP.exclusionIntervals(Logic.SIDE_LEFT, 3),
+                contohP.exclusionIntervals(Logic.SIDE_RIGHT, 3));
+        check("total bersih m lari Plesteran 394,8 dari kotor 400",
+                close(rtPlester.totalKotor, 400) && close(rtPlester.totalBersih, 394.8)
+                        && close(rtPlester.pengecualianKanan, 5.2)
+                        && close(rtPlester.pengecualianKiri, 0));
+        Logic.RecapTotal rtGalian = Logic.recapTotal(200, 0, 200,
+                contohP.segmentIntervals(Logic.SIDE_LEFT, 1),
+                contohP.segmentIntervals(Logic.SIDE_RIGHT, 1),
+                contohP.exclusionIntervals(Logic.SIDE_LEFT, 1),
+                contohP.exclusionIntervals(Logic.SIDE_RIGHT, 1));
+        check("total bersih m lari Galian tetap 400",
+                close(rtGalian.totalBersih, 400) && !rtGalian.adaPengecualian());
+
+        // Celah hanya hilang pada jenis tercakup
+        List<Logic.Interval> gapPlester = Logic.gaps(0, 200,
+                Arrays.asList(iv(0, 72), iv(77.2, 200)),
+                contohP.exclusionIntervals(Logic.SIDE_RIGHT, 3));
+        check("celah Plesteran tertutup pengecualian: tidak ada sisa",
+                gapPlester.isEmpty());
+        List<Logic.Interval> gapGalian = Logic.gaps(0, 200,
+                Arrays.asList(iv(0, 72), iv(77.2, 200)),
+                contohP.exclusionIntervals(Logic.SIDE_RIGHT, 1));
+        check("celah Galian di STA sama tetap sisa 5,2 m",
+                gapGalian.size() == 1 && close(gapGalian.get(0).length(), 5.2));
+
+        // Cakupan dua jenis (sampai pekerjaan ke-2)
+        Model.Exclusion dua = new Model.Exclusion();
+        dua.side = Logic.SIDE_BOTH; dua.start = 10; dua.end = 20;
+        dua.reason = "Bangunan"; dua.typeIds = new ArrayList<>(Arrays.asList(1L, 2L));
+        check("cakupan dua jenis Galian+Pasangan saja",
+                dua.appliesTo(1) && dua.appliesTo(2) && !dua.appliesTo(3) && !dua.appliesTo(4)
+                        && Model.exclusionScopeLabel(contohP, dua)
+                                .equals("Galian Tanah + Pasangan Batu"));
+
+        // Cakupan semua jenis eksplisit
+        Model.Exclusion semua = new Model.Exclusion();
+        semua.side = Logic.SIDE_BOTH; semua.start = 10; semua.end = 20;
+        semua.reason = "Jalan Umum";
+        semua.typeIds = new ArrayList<>(Arrays.asList(1L, 2L, 3L, 4L));
+        check("cakupan semua jenis tercentang = semua jenis pekerjaan",
+                semua.appliesToAll(contohP)
+                        && Model.exclusionScopeLabel(contohP, semua)
+                                .equals("Semua jenis pekerjaan"));
+
+        // Migrasi data lama tanpa typeIds = semua jenis, angka tidak berubah
+        String lamaJson = "{\"version\":3,\"activeId\":1,\"nextEntryId\":2,\"projects\":[{"
+                + "\"id\":1,\"label\":\"Pekerjaan 1\",\"project\":{\"version\":2,"
+                + "\"name\":\"\",\"kabupaten\":\"Kabupaten Contoh\",\"cpcl\":200,"
+                + "\"staStart\":0,\"staEnd\":200,\"nextId\":120,"
+                + "\"types\":[{\"id\":1,\"name\":\"Galian Tanah\",\"color\":-1,\"defaultColor\":-1},"
+                + "{\"id\":3,\"name\":\"Plesteran\",\"color\":-2,\"defaultColor\":-2}],"
+                + "\"segments\":[],"
+                + "\"exclusions\":[{\"id\":110,\"side\":\"RIGHT\",\"start\":72,\"end\":77.2,"
+                + "\"reason\":\"Eksisting Lama\",\"note\":\"\"}],\"markedGaps\":[]}}]}";
+        Workspace lama = Workspace.fromJson(lamaJson);
+        Model.Exclusion eksLama = lama.activeProject().exclusions.get(0);
+        check("migrasi pengecualian lama tanpa cakupan = semua jenis",
+                eksLama.typeIds.isEmpty() && eksLama.appliesTo(1) && eksLama.appliesTo(3)
+                        && eksLama.appliesToAll(lama.activeProject()));
+        check("migrasi data lama utuh: CPCL 200, eksisting kanan 5,2 m",
+                close(lama.activeProject().cpcl, 200)
+                        && Logic.SIDE_RIGHT.equals(eksLama.side)
+                        && close(eksLama.end - eksLama.start, 5.2));
+        Logic.Recap galianLama = Logic.recap(0, 200, new ArrayList<>(),
+                lama.activeProject().exclusionIntervals(Logic.SIDE_RIGHT, 1));
+        check("angka lama tidak berubah: Galian kanan bersih 194,8 sebelum diedit",
+                close(galianLama.targetBersih, 194.8));
+
+        // Roundtrip cakupan tersimpan
+        Workspace w13 = new Workspace();
+        w13.entries.add(new Workspace.Entry(1, "Pekerjaan 1", contohP));
+        Workspace pulih13 = Workspace.fromJson(w13.toJson());
+        Model.Exclusion eksPulih = pulih13.activeProject().exclusions.get(0);
+        check("roundtrip cakupan Plesteran saja terbawa",
+                eksPulih.typeIds.size() == 1 && eksPulih.typeIds.get(0) == 3L
+                        && Model.exclusionScopeLabel(pulih13.activeProject(), eksPulih)
+                                .equals("Plesteran saja"));
+        Workspace salin13 = Workspace.fromJson(w13.toJson());
+        salin13.duplicate(1);
+        salin13.activeProject().exclusions.get(0).typeIds.clear();
+        check("duplikat cakupan mendalam: aslinya tidak ikut berubah",
+                contohP.exclusions.get(0).typeIds.size() == 1);
+
+
+        // ---------- Jarak pada rentang STA ----------
+        check("rentang 0+000-0+007 tampil (7 m)",
+                Logic.formatStaRange(0, 7).equals("0+000 \u2013 0+007 (7 m)"));
+        check("rentang eksisting 0+072-0+077,2 tampil (5,2 m)",
+                Logic.formatStaRange(72, 77.2).equals("0+072 \u2013 0+077,2 (5,2 m)"));
+        check("rentang 1.440 m format ribuan Indonesia",
+                Logic.formatStaRange(0, 1440).equals("0+000 \u2013 1+440 (1.440 m)"));
+        check("jarak tanpa nol berlebih 5 m dan desimal koma 5,2 m",
+                Logic.formatMeters(5).equals("5 m")
+                        && Logic.formatMeters(5.2).equals("5,2 m")
+                        && Logic.formatMeters(7.0).equals("7 m"));
+        check("interval toString ikut jarak",
+                iv(0, 7).toString().equals("0+000 \u2013 0+007 (7 m)"));
+
+        // ---------- Label pengecualian di dalam pita (auto-fit) ----------
+        // Skenario contoh umum: EKSISTING LAMA kanan Galian+Pasangan (2 baris),
+        // STA 0+069-0+074,2 (5,2 m), zoom besar. Kotak ~82x72 dp, huruf dasar 11.
+        Logic.LabelLayout contohLabel = Logic.fitExclusionLabel("Eksisting Lama", 69, 74.2, 82, 72, 11);
+        check("label pengguna 2 baris: lengkap nama+STA+jarak",
+                contohLabel != null && contohLabel.full
+                        && String.join(" ", contohLabel.lines).contains("EKSISTING")
+                        && String.join(" ", contohLabel.lines).contains("0+069")
+                        && String.join(" ", contohLabel.lines).contains("0+074,2")
+                        && String.join(" ", contohLabel.lines).contains("(5,2 m)"));
+        check("label pengguna 2 baris: bertumpuk ke bawah memanfaatkan tinggi",
+                contohLabel != null && contohLabel.lines.size() >= 3 && !contohLabel.vertical);
+        check("label pengguna 2 baris: seluruhnya di dalam pita",
+                contohLabel != null && contohLabel.fitsInside(82, 72, Math.max(2, 11 * 0.28)));
+        check("label auto-fit tidak melebihi ukuran dasar",
+                contohLabel != null && contohLabel.textSize <= 11 && contohLabel.textSize >= 5.5);
+
+        Logic.LabelLayout satuBarisLebar = Logic.fitExclusionLabel("Jalan Umum", 80, 88, 240, 36, 11);
+        check("label 1 baris lebar: lengkap dan di dalam pita",
+                satuBarisLebar != null && satuBarisLebar.full
+                        && satuBarisLebar.fitsInside(240, 36, Math.max(2, 11 * 0.28)));
+
+        Logic.LabelLayout satuBarisSempit = Logic.fitExclusionLabel("Eksisting Lama", 69, 74.2, 34, 36, 11);
+        check("label 1 baris sempit: tetap di dalam pita (jarak/nama singkat)",
+                satuBarisSempit != null
+                        && satuBarisSempit.fitsInside(34, 36, Math.max(2, 11 * 0.28)));
+
+        Logic.LabelLayout empatBaris = Logic.fitExclusionLabel("Jalan Umum", 80, 88, 44, 144, 11);
+        check("label 4 baris sempit-tinggi: lengkap dan di dalam pita",
+                empatBaris != null && empatBaris.full
+                        && empatBaris.fitsInside(44, 144, Math.max(2, 11 * 0.28)));
+
+        Logic.LabelLayout keduaSisi = Logic.fitExclusionLabel("Jembatan", 100, 112, 52, 288, 11);
+        check("label kedua sisi 8 baris: lengkap dan di dalam pita",
+                keduaSisi != null && keduaSisi.full
+                        && keduaSisi.fitsInside(52, 288, Math.max(2, 11 * 0.28)));
+
+        Logic.LabelLayout vertikal = Logic.fitExclusionLabel("Eksisting Lama", 69, 74.2, 20, 220, 11);
+        check("label pita sangat sempit-tinggi: vertikal di dalam pita",
+                vertikal != null && vertikal.vertical
+                        && vertikal.fitsInside(20, 220, Math.max(2, 11 * 0.28)));
+
+        Logic.LabelLayout namaPanjang = Logic.fitExclusionLabel(
+                "Bangunan Eksisting Lama Sekali", 10, 25, 86, 72, 11);
+        check("label nama panjang terbungkus dan di dalam pita",
+                namaPanjang != null
+                        && namaPanjang.fitsInside(86, 72, Math.max(2, 11 * 0.28)));
+
+        boolean semuaDiDalam = true;
+        double[][] kotak = {{20,36},{30,36},{50,36},{80,36},{150,36},{30,72},{60,72},
+                {82,72},{120,72},{26,144},{44,144},{90,144},{40,288},{200,288},{16,200}};
+        for (double[] k : kotak) {
+            Logic.LabelLayout l = Logic.fitExclusionLabel("Eksisting Lama", 69, 74.2, k[0], k[1], 11);
+            if (l != null && !l.fitsInside(k[0], k[1], Math.max(2, 11 * 0.28)))
+                semuaDiDalam = false;
+        }
+        check("label pengecualian tidak pernah meluber pada semua ukuran kotak", semuaDiDalam);
+
+        // Label segmen di dalam segmen
+        Logic.LabelLayout segLebar = Logic.fitSegmentLabel(0, 75, 220, 26, 11);
+        check("label segmen lebar: STA+jarak lengkap di dalam segmen",
+                segLebar != null && segLebar.full
+                        && String.join(" ", segLebar.lines).contains("(75 m)")
+                        && segLebar.fitsInside(220, 26, Math.max(2, 11 * 0.28)));
+        Logic.LabelLayout segSempit = Logic.fitSegmentLabel(69, 74.2, 40, 26, 11);
+        check("label segmen sempit: jarak saja di dalam segmen",
+                segSempit != null
+                        && segSempit.fitsInside(40, 26, Math.max(2, 11 * 0.28)));
+        Logic.LabelLayout segMini = Logic.fitSegmentLabel(69, 74.2, 9, 26, 11);
+        check("label segmen sangat kecil: kosong atau tetap di dalam",
+                segMini == null || segMini.fitsInside(9, 26, Math.max(2, 11 * 0.28)));
+
+
+        // ---- v1.5 dropdown pekerjaan + responsif ----
+        Logic.JobPickerState picker = new Logic.JobPickerState();
+        check("dropdown awal tertutup (tampil 1 aktif)", !picker.open);
+        picker.toggle();
+        check("dropdown ketuk pemilih membuka ke bawah", picker.open);
+        picker.toggle();
+        check("dropdown ketuk lagi menutup", !picker.open);
+        picker.toggle();
+        check("dropdown pilih pekerjaan menutup daftar",
+                picker.select(3) == 3 && !picker.open);
+        String ringkas = Logic.jobSummaryText("Pekerjaan 1",
+                "PokTan Contoh \u2022 D.I. D.I. Contoh", 200, 400, 0, 200, true);
+        check("ringkasan pemilih aktif ada tanda + lokasi + CPCL + m lari + STA",
+                ringkas.contains("\u25cf Pekerjaan 1")
+                        && ringkas.contains("Contoh")
+                        && ringkas.contains("CPCL 200 m")
+                        && ringkas.contains("400 m lari")
+                        && ringkas.contains("STA 0+000\u20130+200"));
+        check("ringkasan tanpa lokasi tetap lengkap CPCL/STA",
+                Logic.jobSummaryText("Pekerjaan 6", "", 720, 1440, 0, 720, false)
+                        .contains("1.440 m lari"));
+        check("grid aksi HP portrait 360dp = 2 kolom",
+                Logic.actionColumns(360, 1.0) == 2);
+        check("grid aksi HP contoh 412dp = 2 kolom",
+                Logic.actionColumns(412, 1.0) == 2);
+        check("grid aksi landscape 800dp = 4 kolom",
+                Logic.actionColumns(800, 1.0) == 4);
+        check("grid aksi tablet 1000dp = 4 kolom",
+                Logic.actionColumns(1000, 1.0) == 4);
+        check("grid aksi layar sangat sempit 280dp = 1 kolom",
+                Logic.actionColumns(280, 1.0) == 1);
+        check("grid aksi font sangat besar mengurangi kolom",
+                Logic.actionColumns(412, 1.5) == 1);
+        check("grid 8 tombol 2 kolom = 4 baris, 4 kolom = 2 baris",
+                Logic.gridRows(8, 2) == 4 && Logic.gridRows(8, 4) == 2);
+        check("legenda HP 2 kolom, landscape/tablet lebih banyak, sempit 1",
+                Logic.legendColumns(360, 1.0) == 2
+                        && Logic.legendColumns(800, 1.0) == 4
+                        && Logic.legendColumns(280, 1.0) == 1);
+        check("label baris strip map proporsional dan dibatasi",
+                Logic.labelColumnWidthDp(320) >= 82
+                        && Logic.labelColumnWidthDp(412) > Logic.labelColumnWidthDp(320)
+                        && Logic.labelColumnWidthDp(1200) == 150);
+        check("lebar dialog HP hampir selebar layar, tablet dibatasi",
+                Logic.dialogWidthDp(360) == 336 && Logic.dialogWidthDp(1200) == 560);
+        check("tinggi dropdown maks ~50% layar (v1.6)",
+                Logic.dropdownMaxHeightDp(800) == 400
+                        && Logic.dropdownMaxHeightDp(400) == 200);
+        check("padding konten tablet membatasi lebar baca",
+                Logic.contentPaddingDp(360) == 14
+                        && Logic.contentPaddingDp(320) == 10
+                        && Logic.contentPaddingDp(1200) == 164);
+        check("palet warna sempit 4, normal 6, lebar 9",
+                Logic.paletteColumns(300, 1.0) == 4
+                        && Logic.paletteColumns(412, 1.0) == 6
+                        && Logic.paletteColumns(800, 1.0) == 9);
+        check("ukuran huruf responsif kecil/normal/lebar",
+                Logic.responsiveTextSize(14, 320) < 14
+                        && Logic.responsiveTextSize(14, 412) == 14
+                        && Logic.responsiveTextSize(14, 800) == 15);
+
+        // ---- v1.6 batas dropdown maks 5 baris / 50% layar ----
+        java.util.List<Double> rows3 = java.util.Arrays.asList(76.0, 76.0, 76.0);
+        check("dropdown 3 pekerjaan tampil semua tanpa scroll paksa",
+                Logic.dropdownVisibleHeightDp(rows3, 8, 800) == 236
+                        && !Logic.dropdownNeedsScroll(
+                                Logic.dropdownTotalHeightDp(rows3, 8), 236));
+        java.util.List<Double> rows6 = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) rows6.add(76.0);
+        check("dropdown 6 pekerjaan contoh tampil maks 5 baris",
+                Logic.dropdownVisibleHeightDp(rows6, 8, 900) == 388
+                        && Logic.dropdownNeedsScroll(
+                                Logic.dropdownTotalHeightDp(rows6, 8), 388));
+        java.util.List<Double> rows20 = new java.util.ArrayList<>();
+        for (int i = 0; i < 20; i++) rows20.add(76.0);
+        check("dropdown 20 pekerjaan tetap tampil 5, sisanya scroll",
+                Logic.dropdownVisibleHeightDp(rows20, 8, 900) == 388);
+        check("dropdown 5 pekerjaan pas tampil semua",
+                Logic.dropdownVisibleHeightDp(rows6.subList(0, 5), 8, 900) == 388
+                        && !Logic.dropdownNeedsScroll(
+                                Logic.dropdownTotalHeightDp(rows6.subList(0, 5), 8), 388));
+        check("dropdown landscape 50% layar membatasi kurang dari 5 baris",
+                Logic.dropdownVisibleHeightDp(rows6, 8, 360) == 180);
+        java.util.List<Double> rowsFontBesar = new java.util.ArrayList<>();
+        for (int i = 0; i < 6; i++) rowsFontBesar.add(120.0);
+        check("dropdown font besar baris tinggi tetap <=50% layar",
+                Logic.dropdownVisibleHeightDp(rowsFontBesar, 8, 800) == 400);
+        check("dropdown scroll awal aktif terlihat tidak bergeser",
+                Logic.dropdownInitialScrollDp(rows6, 6, 0, 388) == 0
+                        && Logic.dropdownInitialScrollDp(rows6, 6, 4, 388) == 0);
+        check("dropdown scroll awal ke aktif terakhir pengguna (5 dari 6)",
+                Logic.dropdownInitialScrollDp(rows6, 6, 5, 388) == 74);
+        check("dropdown scroll awal aktif terakhir dari 20 tidak melewati ujung",
+                Logic.dropdownInitialScrollDp(rows20, 6, 19, 388)
+                        == Logic.dropdownTotalHeightDp(rows20, 6) - 388);
+        boolean[] tepiAtas = Logic.dropdownEdgeIndicators(0, 388, 464);
+        boolean[] tepiTengah = Logic.dropdownEdgeIndicators(38, 388, 464);
+        boolean[] tepiBawah = Logic.dropdownEdgeIndicators(76, 388, 464);
+        check("indikator tepi dropdown atas/tengah/bawah",
+                !tepiAtas[0] && tepiAtas[1]
+                        && tepiTengah[0] && tepiTengah[1]
+                        && tepiBawah[0] && !tepiBawah[1]);
+        check("dropdown kosong tinggi nol",
+                Logic.dropdownVisibleHeightDp(new java.util.ArrayList<>(), 8, 800) == 0);
+        java.util.List<Double> rows10 = new java.util.ArrayList<>();
+        for (int i = 0; i < 10; i++) rows10.add(76.0);
+        check("simulasi 10 pekerjaan: tampil 5, scroll sampai ke-10",
+                Logic.dropdownVisibleHeightDp(rows10, 8, 900) == 388
+                        && Logic.dropdownNeedsScroll(
+                                Logic.dropdownTotalHeightDp(rows10, 8), 388)
+                        && Logic.dropdownInitialScrollDp(rows10, 6, 9, 388)
+                                == Logic.dropdownTotalHeightDp(rows10, 6) - 388);
+        // Pencarian pekerjaan
+        check("cari Contoh ketemu PokTan tidak peka huruf",
+                Logic.jobMatchesSearch("contoh", "Pekerjaan 5", "Rehabilitasi",
+                        "Kabupaten Contoh", "Kecamatan Contoh", "Desa Contoh", "D.I. Contoh", "Contoh", "270 m"));
+        check("cari Contoh ketemu D.I./PokTan",
+                Logic.jobMatchesSearch("CONTOH", "Pekerjaan 2", "", "Kabupaten Contoh",
+                        "Kecamatan Contoh", "Desa Contoh", "Contoh", "Contoh", "720 m"));
+        check("cari CPCL 720 ketemu",
+                Logic.jobMatchesSearch("720", "Pekerjaan 2", "", "", "", "",
+                        "Contoh", "Contoh", "720 m", "720"));
+        check("cari dua kata beda field: contoh 270",
+                Logic.jobMatchesSearch("contoh 270", "Pekerjaan 5", "", "",
+                        "Kecamatan Contoh", "", "D.I. Contoh", "Contoh", "270 m"));
+        check("cari kosong cocok semua",
+                Logic.jobMatchesSearch("", "Pekerjaan 1")
+                        && Logic.jobMatchesSearch("  ", "Pekerjaan 1"));
+        check("cari tanpa hasil tidak cocok",
+                !Logic.jobMatchesSearch("bandung", "Pekerjaan 5", "",
+                        "Kabupaten Contoh", "Kecamatan Contoh", "", "D.I. Contoh", "Contoh", "270 m"));
+
+        // ---- v1.6 kumulatif + tanggal + audit ----
+        java.util.List<Logic.Interval> kum = Logic.cumulativeIntervals(
+                java.util.Arrays.asList(new Logic.Interval(50, 75),
+                        new Logic.Interval(75, 200)), new java.util.ArrayList<>());
+        check("kumulatif nyambung 25+125 jadi 0+050-0+200 (150 m)",
+                kum.size() == 1 && kum.get(0).start == 50 && kum.get(0).end == 200
+                        && Logic.formatStaRange(kum.get(0).start, kum.get(0).end)
+                                .contains("(150 m)"));
+        check("kumulatif tumpang tindih digabung",
+                Logic.cumulativeIntervals(java.util.Arrays.asList(
+                        new Logic.Interval(0, 100), new Logic.Interval(80, 150)),
+                        new java.util.ArrayList<>()).size() == 1);
+        check("kumulatif celah terlewat tidak digabung",
+                Logic.cumulativeIntervals(java.util.Arrays.asList(
+                        new Logic.Interval(0, 60), new Logic.Interval(80, 200)),
+                        new java.util.ArrayList<>()).size() == 2);
+        java.util.List<Logic.Interval> potong = Logic.cumulativeIntervals(
+                java.util.Arrays.asList(new Logic.Interval(0, 200)),
+                java.util.Arrays.asList(new Logic.Interval(80, 88)));
+        check("kumulatif terpotong pengecualian tetap terpisah 0-80 dan 88-200",
+                potong.size() == 2 && potong.get(0).end == 80
+                        && potong.get(1).start == 88 && potong.get(1).end == 200);
+        check("tanggal 01-01-2026 parse dan tampil Indonesia",
+                Logic.parseDateId("01-01-2026").equals("2026-01-01")
+                        && Logic.formatDateId("2026-01-01").equals("01-01-2026")
+                        && Logic.parseDateId("01/01/2026").equals("2026-01-01"));
+        check("tanggal kosong = sebelumnya, tidak mengarang",
+                Logic.parseDateId("").isEmpty() && Logic.formatDateId("").isEmpty());
+        boolean tglInvalid = false;
+        try { Logic.parseDateId("31-02-2026"); } catch (IllegalArgumentException e) {
+            tglInvalid = true;
+        }
+        check("tanggal 31-02 ditolak", tglInvalid);
+        check("format STA carry dan presisi: 999,96 dan 5,25",
+                Logic.formatSta(999.96).equals("0+999,96")
+                        && Logic.formatSta(1000).equals("1+000")
+                        && Logic.formatSta(5.25).equals("0+005,25")
+                        && Logic.parseSta(Logic.formatSta(5.25)) == 5.25);
+        boolean staHex = false, staKm = false;
+        try { Logic.parseSta("0x1p4"); } catch (IllegalArgumentException e) { staHex = true; }
+        try { Logic.parseSta("0+1500"); } catch (IllegalArgumentException e) { staKm = true; }
+        check("STA hex dan meter>=1000 ditolak", staHex && staKm);
+        check("CPCL ribuan Indonesia 1.440 = 1440",
+                Logic.parseCpcl("1.440") == 1440);
+        check("label segmen per tanggal memuat tanggal bila muat",
+                Logic.fitSegmentLabel(0, 200, "2026-01-01", 420, 44, 14) != null
+                        && String.join(" ", Logic.fitSegmentLabel(
+                                0, 200, "2026-01-01", 420, 44, 14).lines)
+                                .contains("01-01-2026"));
+
+
+        // ---------- v1.7: ekspor Excel .xlsx berumus + rekap visual ----------
+        Model.Project contoh17 = contohProject();
+        String xlsxAll = "";
+        java.util.Map<String, String> xlsxParts = new java.util.HashMap<>();
+        try {
+            byte[] xlsx = XlsxExport.build(contoh17, "Pekerjaan 1", false);
+            check("xlsx terbuat dan berawalan zip PK",
+                    xlsx.length > 4000 && xlsx[0] == 'P' && xlsx[1] == 'K');
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(xlsx))) {
+                java.util.zip.ZipEntry e;
+                while ((e = zin.getNextEntry()) != null) {
+                    String content = new String(zin.readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8);
+                    xlsxParts.put(e.getName(), content);
+                    xlsxAll += content + "\n";
+                }
+            }
+        } catch (Exception e) {
+            check("xlsx terbuat tanpa exception (" + e + ")", false);
+        }
+        check("xlsx punya 7 sheet lengkap",
+                xlsxParts.containsKey("xl/worksheets/sheet7.xml")
+                        && xlsxAll.contains("Lokasi") && xlsxAll.contains("Segmen")
+                        && xlsxAll.contains("Pengecualian") && xlsxAll.contains("Rekap")
+                        && xlsxAll.contains("Sisa &amp; Celah")
+                        && xlsxAll.contains("Legenda &amp; Warna")
+                        && xlsxAll.contains("Petunjuk"));
+        check("xlsx rumus panjang segmen dari STA",
+                xlsxAll.contains("MAX(0,E4-D4)"));
+        check("xlsx rumus selesai SUMIFS kiri+kanan termasuk Keduanya",
+                xlsxAll.contains("SUMIFS(Segmen!$F:$F,Segmen!$C:$C,$B")
+                        && xlsxAll.contains("&quot;Keduanya&quot;"));
+        check("xlsx rumus pengecualian SUMPRODUCT penanda jenis",
+                xlsxAll.contains("SUMPRODUCT((((Pengecualian!$C$")
+                        && xlsxAll.contains("ISNUMBER(SEARCH(&quot;; Galian Tanah;&quot;"));
+        check("xlsx rumus target bersih dari CPCL Lokasi",
+                xlsxAll.contains("MAX(0,2*Lokasi!$B$9-"));
+        check("xlsx rumus persen progres",
+                xlsxAll.contains("IF(H") && xlsxAll.contains("/H"));
+        check("xlsx nilai cache Galian 494 dan Pasangan 394",
+                xlsxAll.contains("<v>494</v>") || xlsxAll.contains("<v>494.0</v>"));
+        check("xlsx nilai cache Pasangan 394",
+                xlsxAll.contains("<v>394</v>") || xlsxAll.contains("<v>394.0</v>"));
+        check("xlsx nilai cache pengecualian kanan 6",
+                xlsxAll.contains("<v>6</v>") || xlsxAll.contains("<v>6.0</v>"));
+        check("xlsx baris kosong segmen berumus siap isi manual",
+                xlsxAll.contains("MAX(0,E" + (4 + contoh17.segments.size()) + "-D"
+                        + (4 + contoh17.segments.size()) + ")"));
+        check("xlsx peringatan tumpang tindih dan catatan dobel hitung",
+                xlsxAll.contains("Tumpang tindih") && xlsxAll.contains("terhitung dobel"));
+        check("xlsx freeze panes, filter, validasi daftar, fit cetak",
+                xlsxAll.contains("state=\"frozen\"") && xlsxAll.contains("<autoFilter")
+                        && xlsxAll.contains("<dataValidation")
+                        && xlsxAll.contains("fitToWidth=\"1\"")
+                        && xlsxAll.contains("orientation=\"landscape\""));
+        check("xlsx serial tanggal 01-01-2026 benar",
+                close(XlsxExport.excelSerial("2026-01-01"), 46023));
+        // Rekap visual PDF: blok kartu + pagination tidak meluber
+        java.util.List<ExportPlan.Block> blocks = ExportPlan.recapBlocks(contoh17);
+        check("blok rekap memuat kartu Total/Sisi Kiri/Sisi Kanan",
+                blocks.stream().anyMatch(b -> b.title.startsWith("Total m Lari"))
+                        && blocks.stream().anyMatch(b -> b.title.equals("Sisi Kiri"))
+                        && blocks.stream().anyMatch(b -> b.title.equals("Sisi Kanan")));
+        check("blok rekap Galian 494 100% dan Pasangan 394 79,8%",
+                blocks.stream().anyMatch(b -> String.join(" ", b.lines)
+                                .contains("494") && b.persen > 99.9)
+                        && blocks.stream().anyMatch(b -> String.join(" ", b.lines)
+                                .contains("394") && b.persen > 79.6 && b.persen < 79.9));
+        java.util.List<java.util.List<ExportPlan.Placed>> pages =
+                ExportPlan.paginate(blocks);
+        boolean fits = true;
+        for (java.util.List<ExportPlan.Placed> page : pages)
+            for (ExportPlan.Placed pl : page)
+                if (pl.y + pl.block.height > ExportPlan.recapContentHeight() + 0.01)
+                    fits = false;
+        check("pagination PDF rekap tidak meluber (" + pages.size() + " halaman rekap)",
+                fits && pages.size() >= 1);
+        check("PDF total = 1 halaman strip map + halaman rekap",
+                ExportPlan.pdfPageCount(contoh17) == 1 + pages.size());
+        int[] png = ExportPlan.pngSize(contoh17);
+        check("PNG ekspor 1800 lebar dan cukup tinggi untuk ringkasan rekap",
+                png[0] == 1800 && png[1] > 900 && png[1] < 2600);
+        check("wrap teks rekap tidak melebihi lebar",
+                ExportPlan.wrap("Galian Tanah: selesai 494 m lari (kiri 250 m + kanan "
+                        + "244 m) sisa 0 m lari 100,0%", 696, 10.5f).stream()
+                        .allMatch(l -> Logic.estTextWidth(l, 10.5) <= 696));
+
+
+        // ---- v1.8 dialog pemilih anti macet (tanpa nested scroll) ----
+        Logic.JobPickerState picker18 = new Logic.JobPickerState();
+        boolean siklusOk = true;
+        for (int i = 0; i < 3; i++) {
+            picker18.open();
+            siklusOk &= picker18.open;
+            picker18.close();
+            siklusOk &= !picker18.open;
+        }
+        check("dialog pemilih buka-tutup berulang 3x tanpa klik aktif dulu", siklusOk);
+        picker18.open();
+        check("dialog pemilih pilih pekerjaan menutup dialog",
+                picker18.select(5) == 5 && !picker18.open);
+        check("dialog pemilih 6 pekerjaan contoh maks 5 baris terlihat",
+                Logic.jobPickerDialogListHeightDp(rows6, 8, 800) == 388
+                        && Logic.dropdownNeedsScroll(
+                                Logic.dropdownTotalHeightDp(rows6, 8), 388));
+        check("dialog pemilih 10 pekerjaan maks 5, scroll sampai terakhir",
+                Logic.jobPickerDialogListHeightDp(rows10, 8, 800) == 388
+                        && Logic.dropdownInitialScrollDp(rows10, 8, 9, 388)
+                                == Logic.dropdownTotalHeightDp(rows10, 8) - 388);
+        check("dialog pemilih 20 pekerjaan tetap maks 5 baris",
+                Logic.jobPickerDialogListHeightDp(rows20, 8, 800) == 388);
+        check("dialog pemilih landscape muat judul+cari+tombol",
+                Logic.jobPickerDialogListHeightDp(rows6, 8, 360) == 180
+                        && Logic.jobPickerDialogListHeightDp(rows6, 8, 360) + 170 <= 360);
+        check("dialog pemilih 3 pekerjaan tampil semua",
+                Logic.jobPickerDialogListHeightDp(rows3, 8, 800) == 236
+                        && !Logic.dropdownNeedsScroll(
+                                Logic.dropdownTotalHeightDp(rows3, 8), 236));
+        check("dialog pemilih cari Contoh lalu daftar hasil 1 baris",
+                Logic.jobMatchesSearch("Contoh", "Pekerjaan 5", "", "",
+                        "Kecamatan Contoh", "", "D.I. Contoh", "Contoh", "270 m")
+                        && Logic.jobPickerDialogListHeightDp(
+                                java.util.Arrays.asList(76.0), 8, 800) == 84);
+
+        // ---- v1.9 penjelasan pengecualian di bawah strip map ekspor ----
+        check("format rentang penuh STA 0+000 - STA 0+010 (10 m)",
+                Logic.formatStaRangeFull(0, 10).equals("STA 0+000 - STA 0+010 (10 m)"));
+        java.util.List<String> exclLines = ExportPlan.exclusionLines(contoh17);
+        check("penjelasan pengecualian ekspor satu baris bernomor 1 lengkap cakupan+STA+jarak",
+                exclLines.size() == 1 && exclLines.get(0).equals(
+                        "1. Eksisting Lama \u2022 Kanan \u2022 Galian Tanah + Pasangan Batu"
+                        + " \u2022 STA 0+060 - STA 0+066 (6 m)"));
+        Model.Project tanpaExcl = Model.emptyProject();
+        check("tanpa pengecualian tertulis Pengecualian: tidak ada",
+                ExportPlan.exclusionLines(tanpaExcl)
+                        .equals(java.util.Collections.singletonList("Pengecualian: tidak ada")));
+        Model.Project banyakExcl = contohProject();
+        for (int i = 0; i < 7; i++) {
+            Model.Exclusion ex = new Model.Exclusion();
+            ex.id = banyakExcl.newId(); ex.side = Logic.SIDE_LEFT;
+            ex.start = i * 20; ex.end = i * 20 + 10;
+            ex.reason = "Jalan Umum " + (i + 1);
+            banyakExcl.exclusions.add(ex);
+        }
+        check("banyak pengecualian semua masuk daftar ekspor bernomor + total (9 baris)",
+                ExportPlan.exclusionLines(banyakExcl).size() == 9
+                        && ExportPlan.exclusionLines(banyakExcl).get(7)
+                                .contains("8. Jalan Umum 7")
+                        && ExportPlan.exclusionLines(banyakExcl).get(7)
+                                .contains("STA 0+120 - STA 0+130 (10 m)")
+                        && ExportPlan.exclusionLines(banyakExcl).get(8)
+                                .startsWith("Total pengecualian:"));
+        check("PDF pengecualian >3 jadi 2 kolom, halaman pertama maks 8 baris + lanjutan",
+                ExportPlan.pdfExclusionColumns(banyakExcl) == 2
+                        && ExportPlan.pdfExclusionFirstPageLines(banyakExcl) == 8
+                        && ExportPlan.pdfExclusionContinuationPages(banyakExcl) == 1
+                        && ExportPlan.pdfExclusionHeight(banyakExcl)
+                                == 36f + 4 * 14f + 4f + 14f
+                        && ExportPlan.pdfExclusionColumns(contoh17) == 1);
+        int[] png19 = ExportPlan.pngSize(contoh17);
+        int[] pngTanpa = ExportPlan.pngSize(tanpaExcl);
+        check("PNG memanjang untuk penjelasan pengecualian, tidak terpotong",
+                png19[0] == 1800 && png19[1] > 1766 && pngTanpa[1] > 0);
+        check("blok penjelasan pengecualian berjudul + swatch arsir",
+                ExportPlan.exclusionBlocks(contoh17, 1728, 2.2f).get(0).title
+                                .equals("Penjelasan Pengecualian")
+                        && ExportPlan.exclusionBlocks(contoh17, 1728, 2.2f).get(1).hatch);
+        Model.Project namaKosong = contohProject();
+        namaKosong.exclusions.get(0).reason = "  ";
+        check("nama pengecualian kosong jatuh ke label Pengecualian di awal baris",
+                ExportPlan.exclusionLines(namaKosong).get(0).startsWith(
+                        "1. Pengecualian \u2022 Kanan"));
+        check("xlsx sheet Pengecualian ada kolom Rentang STA rumus format penuh",
+                xlsxAll.contains("Rentang STA")
+                        && xlsxAll.contains("STA 0+060 - STA 0+066 (6 m)"));
+
+
+        // ---- v2.0 penjelasan pengecualian bernomor otomatis urut STA ----
+        check("v2.0 satu pengecualian nomor 1 tanpa total",
+                ExportPlan.exclusionLines(contoh17).size() == 1
+                        && ExportPlan.exclusionLines(contoh17).get(0).startsWith("1. "));
+        Model.Project duaEks = Model.emptyProject();
+        duaEks.exclusions.add(buatExcl(duaEks, Logic.SIDE_RIGHT, 110, 116,
+                "Eksisting Lama", 1L));
+        duaEks.exclusions.add(buatExcl(duaEks, Logic.SIDE_RIGHT, 10, 15,
+                "Eksisting Lama", 1L));
+        java.util.List<String> duaLines = ExportPlan.exclusionLines(duaEks);
+        check("v2.0 dua Eksisting Lama terpisah bernomor urut STA tidak digabung",
+                duaLines.size() == 3
+                        && duaLines.get(0).equals("1. Eksisting Lama \u2022 Kanan "
+                                + "\u2022 Galian Tanah \u2022 STA 0+010 - STA 0+015 (5 m)")
+                        && duaLines.get(1).equals("2. Eksisting Lama \u2022 Kanan "
+                                + "\u2022 Galian Tanah \u2022 STA 0+110 - STA 0+116 (6 m)"));
+        check("v2.0 total ringkasan dua pengecualian 11 m",
+                duaLines.get(2).equals("Total pengecualian: 11 m"));
+        check("v2.0 urutan input acak jadi urut STA (sortedExclusions)",
+                Model.sortedExclusions(duaEks).get(0).start == 10
+                        && Model.sortedExclusions(duaEks).get(1).start == 110
+                        && duaEks.exclusions.get(0).start == 110);
+        Model.Project limaEks = Model.emptyProject();
+        int[] staLima = {80, 0, 40, 20, 60};
+        for (int st : staLima)
+            limaEks.exclusions.add(buatExcl(limaEks, Logic.SIDE_LEFT, st, st + 5,
+                    "Eksisting Lama", 1L));
+        java.util.List<String> limaLines = ExportPlan.exclusionLines(limaEks);
+        boolean limaOk = limaLines.size() == 6;
+        String[] staLimaTxt = {"0+000", "0+020", "0+040", "0+060", "0+080"};
+        for (int i = 0; i < 5; i++)
+            limaOk &= limaLines.get(i).startsWith((i + 1) + ". Eksisting Lama")
+                    && limaLines.get(i).contains("STA " + staLimaTxt[i] + " - ");
+        check("v2.0 lima pengecualian nomor 1-5 urut STA + total 25 m",
+                limaOk && limaLines.get(5).equals("Total pengecualian: 25 m"));
+        Model.Project duaBelas = Model.emptyProject();
+        for (int i = 11; i >= 0; i--)
+            duaBelas.exclusions.add(buatExcl(duaBelas, Logic.SIDE_RIGHT,
+                    i * 15, i * 15 + 5, "Eksisting Lama", 1L));
+        java.util.List<String> dbLines = ExportPlan.exclusionLines(duaBelas);
+        check("v2.0 dua belas pengecualian nomor 1-12 urut STA + total 60 m",
+                dbLines.size() == 13
+                        && dbLines.get(0).startsWith("1. Eksisting Lama")
+                        && dbLines.get(11).startsWith("12. Eksisting Lama")
+                        && dbLines.get(11).contains("STA 0+165 - STA 0+170 (5 m)")
+                        && dbLines.get(12).equals("Total pengecualian: 60 m"));
+        check("v2.0 PNG 12 pengecualian lebih tinggi dari 5, tidak terpotong",
+                ExportPlan.pngSize(duaBelas)[1] > ExportPlan.pngSize(limaEks)[1]);
+        check("v2.0 PDF 12 pengecualian halaman pertama 8 baris + 1 lanjutan",
+                ExportPlan.pdfExclusionFirstPageLines(duaBelas) == 8
+                        && ExportPlan.pdfExclusionContinuationPages(duaBelas) == 1
+                        && ExportPlan.pdfPageCount(duaBelas)
+                                == 1 + 1 + ExportPlan.paginate(
+                                        ExportPlan.recapBlocks(duaBelas)).size());
+        Model.Project tujuhPuluh = Model.emptyProject();
+        for (int i = 0; i < 70; i++)
+            tujuhPuluh.exclusions.add(buatExcl(tujuhPuluh, Logic.SIDE_LEFT,
+                    i * 10, i * 10 + 5, "Eksisting Lama", 1L));
+        check("v2.0 tujuh puluh pengecualian nomor sampai 70 + 2 halaman lanjutan PDF",
+                ExportPlan.exclusionLines(tujuhPuluh).size() == 71
+                        && ExportPlan.exclusionLines(tujuhPuluh).get(69)
+                                .startsWith("70. Eksisting Lama")
+                        && ExportPlan.pdfExclusionContinuationPages(tujuhPuluh) == 2);
+        String xlsxDua = "";
+        try {
+            byte[] xb = XlsxExport.build(duaEks, "Pekerjaan 1", true);
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(xb))) {
+                java.util.zip.ZipEntry ze;
+                while ((ze = zin.getNextEntry()) != null)
+                    if (ze.getName().equals("xl/worksheets/sheet3.xml"))
+                        xlsxDua = new String(zin.readAllBytes(),
+                                java.nio.charset.StandardCharsets.UTF_8);
+            }
+        } catch (Exception e) {
+            check("v2.0 xlsx dua pengecualian terbuat (" + e + ")", false);
+        }
+        check("v2.0 xlsx sheet Pengecualian urut STA (10 sebelum 110) bernomor",
+                xlsxDua.indexOf("STA 0+010 - STA 0+015 (5 m)") >= 0
+                        && xlsxDua.indexOf("STA 0+010 - STA 0+015 (5 m)")
+                                < xlsxDua.indexOf("STA 0+110 - STA 0+116 (6 m)"));
+        check("v2.0 blok rekap PDF memuat penjelasan bernomor terpisah",
+                ExportPlan.recapBlocks(duaEks).stream()
+                        .anyMatch(b -> String.join(" ", b.lines)
+                                .startsWith("1. Eksisting Lama"))
+                        && ExportPlan.recapBlocks(duaEks).stream()
+                                .anyMatch(b -> String.join(" ", b.lines)
+                                        .startsWith("2. Eksisting Lama")));
+
+        // ---------- Judul ekspor nama pekerjaan saja (v2.1) ----------
+        check("v2.1 judul ekspor = nama pekerjaan saja",
+                Model.exportTitle(contohProject())
+                        .equals("Rehabilitasi Jaringan Irigasi Tersier"));
+        Model.Project tanpaNama = contohProject();
+        tanpaNama.name = "  ";
+        check("v2.1 judul ekspor nama kosong -> judul sopan",
+                Model.exportTitle(tanpaNama).equals("Strip Map Pekerjaan Irigasi"));
+        check("v2.1 judul ekspor null -> judul sopan",
+                Model.exportTitle(null).equals("Strip Map Pekerjaan Irigasi"));
+        String judulContoh = Model.exportTitle(contohProject());
+        check("v2.1 nama daftar kerja/CPCL tidak ikut judul ekspor",
+                !judulContoh.contains("Contoh") && !judulContoh.contains("CPCL")
+                        && !judulContoh.contains("100"));
+        String xlsxJudul = "";
+        try {
+            byte[] xb = XlsxExport.build(contohProject(), "Contoh CPCL 100", true);
+            StringBuilder all = new StringBuilder();
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(xb))) {
+                java.util.zip.ZipEntry ze;
+                while ((ze = zin.getNextEntry()) != null)
+                    all.append(new String(zin.readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8));
+            }
+            xlsxJudul = all.toString();
+        } catch (Exception e) {
+            check("v2.1 xlsx judul terbuat (" + e + ")", false);
+        }
+        check("v2.1 xlsx judul sheet/metadata nama pekerjaan, tanpa nama daftar kerja",
+                xlsxJudul.contains("Rehabilitasi Jaringan Irigasi Tersier")
+                        && !xlsxJudul.contains("Contoh CPCL 100"));
+
+        System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
+        if (failed > 0) System.exit(1);
+    }
+
+
+    /** Data contoh umum untuk tes ekspor: CPCL 250, pengecualian kanan 6 m. */
+    static Model.Project contohProject() {
+        Model.Project p = new Model.Project();
+        p.name = "Rehabilitasi Jaringan Irigasi Tersier";
+        p.kabupaten = "Kabupaten Contoh";
+        p.kecamatan = "Kecamatan Contoh";
+        p.desa = "Desa Contoh";
+        p.di = "D.I. Contoh";
+        p.poktan = "PokTan Contoh";
+        p.cpcl = 250;
+        p.staStart = 0;
+        p.syncStaEndFromCpcl();
+        p.types = Model.defaultTypes();
+        addSeg(p, Logic.SIDE_LEFT, 1, 0, 250);
+        addSeg(p, Logic.SIDE_RIGHT, 1, 0, 60);
+        addSeg(p, Logic.SIDE_RIGHT, 1, 66, 250);
+        addSeg(p, Logic.SIDE_LEFT, 2, 50, 250);
+        addSeg(p, Logic.SIDE_RIGHT, 2, 50, 60);
+        addSeg(p, Logic.SIDE_RIGHT, 2, 66, 250);
+        Model.Exclusion e = new Model.Exclusion();
+        e.id = p.newId();
+        e.side = Logic.SIDE_RIGHT;
+        e.start = 60;
+        e.end = 66;
+        e.reason = "Eksisting Lama";
+        e.typeIds.add(1L);
+        e.typeIds.add(2L);
+        p.exclusions.add(e);
+        return p;
+    }
+
+    private static void addSeg(Model.Project p, String side, long typeId,
+                               double start, double end) {
+        Model.Segment s = new Model.Segment();
+        s.id = p.newId();
+        s.side = side;
+        s.typeId = typeId;
+        s.start = start;
+        s.end = end;
+        s.date = "2026-01-01";
+        p.segments.add(s);
+    }
+
+
+    private static Model.Exclusion buatExcl(Model.Project p, String side,
+                                            double start, double end,
+                                            String reason, long... typeIds) {
+        Model.Exclusion e = new Model.Exclusion();
+        e.id = p.newId(); e.side = side; e.start = start; e.end = end;
+        e.reason = reason;
+        for (long t : typeIds) e.typeIds.add(t);
+        return e;
+    }
+
+    static boolean throwsParse(String s) {
+        try { Logic.parseSta(s); return false; }
+        catch (IllegalArgumentException e) { return true; }
+    }
+
+    static boolean throwsCpcl(String s) {
+        try { Logic.parseCpcl(s); return false; }
+        catch (IllegalArgumentException e) { return true; }
+    }
+
+    static boolean throwsLength() {
+        try { Logic.endFromLength(50, 0); return false; }
+        catch (IllegalArgumentException e) { return true; }
+    }
+}
