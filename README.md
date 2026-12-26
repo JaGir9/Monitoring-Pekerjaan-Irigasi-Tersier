@@ -57,18 +57,72 @@ sudah tersimpan.
   (Kiri + Kanan), Sisi Kiri, dan Sisi Kanan, masing-masing per jenis
   pekerjaan dengan selesai, sisa, persen, target kotor vs bersih, dan
   progress bar berwarna.
+- **Volume terpasang dari titik ukur STA** (di bawah rekap): tambah /
+  edit / hapus titik ukur per pekerjaan, tersimpan lokal dan bisa
+  dilanjutkan kapan pun. Tiap titik berisi nama/STA titik (teks bebas),
+  tanggal ukur, dan dimensi penampang meter koma desimal: a1, a2
+  (lebar atas pasangan kiri/kanan), b1, b2 (lebar bawah pasangan
+  kiri/kanan), H, t, serta B1 (lebar bukaan atas saluran) dan B2
+  (lebar dasar saluran) yang opsional. B1/B2 hanya dimensi tercatat:
+  tersimpan, dirata-rata, dan ditampilkan, **tidak dipakai hitungan**
+  volume, plesteran, acian, maupun material. Titik baru **digabung**
+  dengan titik
+  lama: rata-rata tiap dimensi dihitung dari semua titik, dan jumlah
+  titik + rata-ratanya ditampilkan. Hanya **volume terpasang** yang
+  dihitung — tanpa material masuk / sisa stok:
+  - Pasangan batu (m3): kiri = (rata a1 + rata b1) / 2 x (rata H +
+    rata t) x panjang pasangan kiri; kanan memakai a2/b2.
+  - Plesteran dan acian (m2, hanya dalam + atas): lebar sisi = tinggi
+    terpilih + lebar atas pasangan rata-rata sisi itu, selalu rata a1
+    (kiri) / rata a2 (kanan). Tinggi dipilih terpisah untuk plesteran
+    dan acian: H saja (default), H + t, atau manual.
+  - Panjang tiap pekerjaan per sisi otomatis dari segmen jenis itu
+    (digabung, pengecualian yang mengenai jenis itu mengurangi,
+    dipotong rentang STA), dan bisa dioverride manual per sisi
+    (kosong = otomatis). Jenis dicari dari id bawaan Pasangan Batu /
+    Plesteran / Acian sehingga tahan diganti nama, dengan fallback nama
+    bawaan bila id-nya sudah tidak ada.
+  - Material terpakai: pasangan batu 1:4 per m3 = batu 1,200 m3,
+    semen 163 kg, pasir 0,520 m3; plesteran 1:3 tebal 1,5 cm per m2 =
+    semen 7,776 kg, pasir 0,023 m3; acian per m2 = semen 3,25 kg.
+    Total batu, pasir, dan semen (kg dan zak 50 kg) ditampilkan.
+    Sumber koefisien: AHSP Kementerian PUPR / SNI.
+  - Belum ada titik ukur: kartu volume menampilkan keterangan sopan
+    dan volume 0, tanpa error.
 - **Ekspor lengkap**, judulnya langsung nama pekerjaan:
-  - **Gambar PNG** — kepala lokasi, strip map, legenda warna, penjelasan
-    pengecualian bernomor, dan ringkasan rekap visual.
+  - **Gambar PNG** — pilihan Monitoring (kepala lokasi, strip map,
+    legenda warna, penjelasan pengecualian bernomor, ringkasan rekap
+    visual), Volume (detail volume terpasang saja), atau Lengkap
+    (keduanya).
   - **PDF A4 landscape** — halaman strip map + legenda + penjelasan
-    pengecualian, lalu halaman rekap berkartu; daftar pengecualian yang
-    sangat banyak lanjut ke halaman tersendiri.
-  - **Excel (.xlsx) berumus** — 7 sheet (Lokasi, Segmen, Pengecualian,
-    Rekap, Sisa & Celah, Legenda & Warna, Petunjuk) dengan rumus hidup,
-    baris kosong berumus siap isi manual, sel kuning untuk input dan
-    hijau untuk rumus. Rekap berubah otomatis bila CPCL/segmen diedit
-    di Excel, jadi pekerjaan bisa dilanjutkan manual di komputer.
-  - **CSV** dan **bagikan rekap teks** siap kirim.
+    pengecualian, halaman rekap berkartu, lalu halaman detail volume
+    terpasang (daftar titik + tanggal + dimensi, rata-rata, rumus,
+    koefisien + sumber, volume, material); daftar pengecualian/titik
+    yang sangat banyak lanjut ke halaman tersendiri.
+  - **Excel (.xlsx) berumus menyeluruh** — 8 sheet (Lokasi, Segmen,
+    Pengecualian, Rekap, Volume, Sisa & Celah, Legenda & Warna,
+    Petunjuk). Di semua sheet **sel kuning tinggal isi** menyesuaikan
+    lapangan (dengan daftar turun Sisi/Jenis/tinggi plester-acian
+    H saja / H + t / Manual) dan **sel hijau rumus hidup jangan
+    ditimpa**, lengkap dengan baris kosong berumus siap tambah data:
+    Lokasi (CPCL/STA → STA akhir, target, total m lari), Segmen
+    (panjang + teks STA + peringatan tumpang tindih + ringkasan),
+    Pengecualian (panjang + penanda kena per jenis + ringkasan),
+    Rekap (SUMIFS selesai, SUMPRODUCT pengecualian, target bersih,
+    sisa, progres per sisi dan total m lari), Volume (titik ukur,
+    rata-rata AVERAGE, panjang dari Rekap/override, volume
+    pasangan/plester/acian, material dari koefisien kuning yang bisa
+    diedit, rumus + sumber AHSP PUPR/SNI), Sisa & Celah (panjang +
+    rentang + total daftar berumus dan baris catatan manual; daftar
+    celahnya sendiri catatan saat ekspor, tidak terbentuk ulang
+    otomatis dari Segmen), Legenda (nama jenis berumus dari Rekap).
+    Mengedit CPCL, STA segmen, atau dimensi titik di Excel langsung
+    mengubah rekap, rata-rata, volume, dan material, jadi pekerjaan
+    bisa dilanjutkan manual di komputer. Batasan jujur: segmen
+    tumpang tindih sisi+jenis sama terhitung dobel di Excel (di
+    aplikasi digabung) dan ditandai kolom Peringatan.
+  - **CSV** dan **bagikan rekap teks** siap kirim, termasuk ringkasan
+    volume terpasang, rumus, koefisien, dan sumbernya.
 - **Responsif** untuk portrait, landscape, tablet, dan font sistem besar;
   dialog dan daftar menyesuaikan ukuran layar dan bisa di-scroll.
 - **Offline dan privat**: data hanya tersimpan di perangkat, tidak ada
@@ -118,7 +172,8 @@ res/                         Ikon dan tema
 src/id/nexcore/stripmap/
   MainActivity.java          Antarmuka utama
   StripMapView.java          Gambar strip map
-  Model.java                 Model data pekerjaan/segmen/pengecualian
+  Model.java                 Model data pekerjaan/segmen/pengecualian/titik ukur
+  Volume.java                Volume terpasang + material terpakai
   Workspace.java             Banyak pekerjaan + penyimpanan JSON lokal
   Logic.java                 Logika murni (STA, rekap, celah, warna)
   ExportPlan.java            Rencana tata letak ekspor

@@ -303,6 +303,34 @@ public final class Workspace {
             gaps.add(x);
         }
         o.put("markedGaps", gaps);
+        // Titik ukur STA + pengaturan volume terpasang (v2.3).
+        List<Object> pts = new ArrayList<>();
+        if (p.points != null) for (Model.MeasurePoint pt : p.points) {
+            Map<String, Object> x = new LinkedHashMap<>();
+            x.put("id", pt.id);
+            x.put("name", pt.name == null ? "" : pt.name);
+            x.put("date", pt.date == null ? "" : pt.date);
+            x.put("a1", pt.a1); x.put("a2", pt.a2);
+            x.put("b1", pt.b1); x.put("b2", pt.b2);
+            x.put("h", pt.h); x.put("t", pt.t);
+            x.put("capB1", pt.capB1); x.put("capB2", pt.capB2);
+            pts.add(x);
+        }
+        o.put("points", pts);
+        Model.VolumeSettings vs = p.volume == null
+                ? new Model.VolumeSettings() : p.volume;
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("plesterHeightMode", vs.plesterHeightMode);
+        v.put("acianHeightMode", vs.acianHeightMode);
+        v.put("plesterManualHeight", vs.plesterManualHeight);
+        v.put("acianManualHeight", vs.acianManualHeight);
+        v.put("pasanganLeftOverride", vs.pasanganLeftOverride);
+        v.put("pasanganRightOverride", vs.pasanganRightOverride);
+        v.put("plesterLeftOverride", vs.plesterLeftOverride);
+        v.put("plesterRightOverride", vs.plesterRightOverride);
+        v.put("acianLeftOverride", vs.acianLeftOverride);
+        v.put("acianRightOverride", vs.acianRightOverride);
+        o.put("volume", v);
         return o;
     }
 
@@ -388,7 +416,53 @@ public final class Workspace {
             g.end = num(x.get("end"), 0);
             if (g.end > g.start) p.markedGaps.add(g);
         }
+        // Titik ukur volume (v2.3). Data lama tanpa "points" -> kosong,
+        // tanpa "volume" -> pengaturan default (H saja, otomatis).
+        for (Object item : list(o.get("points"))) {
+            if (!(item instanceof Map)) continue;
+            @SuppressWarnings("unchecked")
+            Map<String, Object> x = (Map<String, Object>) item;
+            Model.MeasurePoint pt = new Model.MeasurePoint();
+            pt.id = (long) num(x.get("id"), p.newId());
+            pt.name = str(x.get("name"), "");
+            pt.date = str(x.get("date"), "");
+            pt.a1 = num(x.get("a1"), 0); pt.a2 = num(x.get("a2"), 0);
+            pt.b1 = num(x.get("b1"), 0); pt.b2 = num(x.get("b2"), 0);
+            pt.h = num(x.get("h"), 0); pt.t = num(x.get("t"), 0);
+            pt.capB1 = x.get("capB1") instanceof Number
+                    ? ((Number) x.get("capB1")).doubleValue() : null;
+            pt.capB2 = x.get("capB2") instanceof Number
+                    ? ((Number) x.get("capB2")).doubleValue() : null;
+            p.points.add(pt);
+        }
+        Object vol = o.get("volume");
+        if (vol instanceof Map) {
+            @SuppressWarnings("unchecked")
+            Map<String, Object> v = (Map<String, Object>) vol;
+            Model.VolumeSettings vs = new Model.VolumeSettings();
+            vs.plesterHeightMode = heightMode(str(v.get("plesterHeightMode"), ""));
+            vs.acianHeightMode = heightMode(str(v.get("acianHeightMode"), ""));
+            vs.plesterManualHeight = Math.max(0, num(v.get("plesterManualHeight"), 0));
+            vs.acianManualHeight = Math.max(0, num(v.get("acianManualHeight"), 0));
+            vs.pasanganLeftOverride = nullableNum(v.get("pasanganLeftOverride"));
+            vs.pasanganRightOverride = nullableNum(v.get("pasanganRightOverride"));
+            vs.plesterLeftOverride = nullableNum(v.get("plesterLeftOverride"));
+            vs.plesterRightOverride = nullableNum(v.get("plesterRightOverride"));
+            vs.acianLeftOverride = nullableNum(v.get("acianLeftOverride"));
+            vs.acianRightOverride = nullableNum(v.get("acianRightOverride"));
+            p.volume = vs;
+        }
         return p;
+    }
+
+    private static String heightMode(String s) {
+        if (Model.VolumeSettings.HEIGHT_HT.equals(s)
+                || Model.VolumeSettings.HEIGHT_MANUAL.equals(s)) return s;
+        return Model.VolumeSettings.HEIGHT_H;
+    }
+
+    private static Double nullableNum(Object v) {
+        return v instanceof Number ? ((Number) v).doubleValue() : null;
     }
 
     private static String str(Object v, String fallback) {

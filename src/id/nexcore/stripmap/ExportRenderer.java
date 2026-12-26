@@ -75,15 +75,19 @@ public final class ExportRenderer {
 
     /**
      * Gambar satu halaman PDF (0 = strip map, lalu halaman lanjutan
-     * penjelasan pengecualian bila sangat banyak, berikutnya rekap).
+     * penjelasan pengecualian bila sangat banyak, berikutnya rekap,
+     * terakhir halaman detail volume terpasang).
      */
     public static void drawPdfPage(Canvas c, Model.Project p, String label,
                                    boolean cumulative, int pageIndex) {
         c.drawColor(BG);
         int cont = ExportPlan.pdfExclusionContinuationPages(p);
+        int recapPages = ExportPlan.paginate(ExportPlan.recapBlocks(p)).size();
         if (pageIndex == 0) drawMapPage(c, p, label, cumulative);
         else if (pageIndex <= cont) drawExclusionContinuationPage(c, p, label, pageIndex - 1);
-        else drawRecapPage(c, p, label, pageIndex - cont);
+        else if (pageIndex <= cont + recapPages)
+            drawRecapPage(c, p, label, pageIndex - cont);
+        else drawVolumePage(c, p, pageIndex - cont - recapPages - 1);
         footer(c, p, label, pageIndex + 1);
     }
 
@@ -246,7 +250,30 @@ public final class ExportRenderer {
                 x, 70, paint(GREY, 9.5f, false), w);
         List<List<ExportPlan.Placed>> pages =
                 ExportPlan.paginate(ExportPlan.recapBlocks(p));
-        int idx = pageIndex - 1;
+        drawBlockPage(c, pages, pageIndex - 1);
+    }
+
+    /** Halaman detail volume terpasang (titik banyak lanjut halaman). */
+    private static void drawVolumePage(Canvas c, Model.Project p, int idx) {
+        float x = ExportPlan.MARGIN, w = ExportPlan.CONTENT_W;
+        drawFitted(c, "Volume Terpasang — " + Model.exportTitle(p),
+                x, 52, paint(DARK_GREEN, 19f, true), w);
+        Volume.Result r = Volume.compute(p);
+        drawFitted(c, (p.locationShort().isEmpty() ? "" : p.locationShort() + " • ")
+                        + r.pointCount + " titik ukur STA • pasangan total "
+                        + Volume.fmt(r.pasanganTotal) + " m3 • plesteran "
+                        + Volume.fmt(r.plesterTotal) + " m2 • acian "
+                        + Volume.fmt(r.acianTotal) + " m2",
+                x, 70, paint(GREY, 9.5f, false), w);
+        List<List<ExportPlan.Placed>> pages = ExportPlan.paginate(
+                ExportPlan.volumeBlocks(p, ExportPlan.CONTENT_W, 1f));
+        drawBlockPage(c, pages, idx);
+    }
+
+    /** Gambar blok-blok satu halaman berkartu (rekap / volume). */
+    private static void drawBlockPage(Canvas c,
+                                      List<List<ExportPlan.Placed>> pages, int idx) {
+        float x = ExportPlan.MARGIN, w = ExportPlan.CONTENT_W;
         if (idx < 0 || idx >= pages.size()) return;
         List<ExportPlan.Placed> placed = pages.get(idx);
         float top = ExportPlan.MARGIN + ExportPlan.HEADER_H;
@@ -323,6 +350,12 @@ public final class ExportRenderer {
             line.setColor(BORDER);
             line.setStrokeWidth(Math.max(1f, scale));
             c.drawLine(x, y + 30 * scale, x + width, y + 30 * scale, line);
+        } else if (b.kind == ExportPlan.KIND_TEXT) {
+            Paint pnt = paint(b.warn ? 0xFFB71C1C : INK,
+                    ExportPlan.TEXT_SIZE * scale, b.warn);
+            for (int i = 0; i < b.lines.size(); i++)
+                c.drawText(b.lines.get(i), x + 14 * scale,
+                        y + (15 + i * ExportPlan.LINE_H) * scale, pnt);
         } else { // KIND_LINE
             Paint sw = new Paint(Paint.ANTI_ALIAS_FLAG);
             sw.setStyle(Paint.Style.FILL);
@@ -361,13 +394,42 @@ public final class ExportRenderer {
         return ExportPlan.pngSize(p);
     }
 
-    /** PNG: kepala lokasi + strip map + legenda + ringkasan rekap visual. */
+    public static int[] pngSize(Model.Project p, int mode) {
+        return ExportPlan.pngSize(p, mode);
+    }
+
+    /** PNG Monitoring: kepala lokasi + strip map + legenda + ringkasan rekap. */
     public static void drawPng(Canvas c, Model.Project p, String label,
                                boolean cumulative) {
-        int[] size = pngSize(p);
-        int width = size[0];
+        drawPng(c, p, label, cumulative, ExportPlan.PNG_MONITORING);
+    }
+
+    /**
+     * PNG per pilihan (v2.3): Monitoring, Volume (detail volume saja),
+     * Lengkap (monitoring + detail volume di bawahnya).
+     * Judul selalu nama pekerjaan saja.
+     */
+    public static void drawPng(Canvas c, Model.Project p, String label,
+                               boolean cumulative, int mode) {
+        int width = 1800;
         c.drawColor(Color.WHITE);
-        float labelW = 300, plotW = width - 72 - labelW, rulerH = 56, rowH = 50;
+        float titleH = drawPngHeader(c, p, width, mode == ExportPlan.PNG_VOLUME
+                ? "Volume Terpasang — titik ukur STA, rata-rata, volume, material"
+                : "Tampilan: " + (cumulative
+                        ? "Keseluruhan (kumulatif, yang nyambung digabung)"
+                        : "Per Tanggal Update"));
+        if (mode == ExportPlan.PNG_VOLUME) {
+            drawVolumeCard(c, p, 36, titleH + 14, width - 72);
+            return;
+        }
+        float bottom = drawMonitoringBody(c, p, cumulative, width, titleH);
+        if (mode == ExportPlan.PNG_LENGKAP)
+            drawVolumeCard(c, p, 36, bottom + 28, width - 72);
+    }
+
+    /** Kepala PNG: judul nama pekerjaan + lokasi. Kembalikan tinggi kepala. */
+    private static float drawPngHeader(Canvas c, Model.Project p, int width,
+                                       String subtitle) {
         String[] locLines = Model.locationHeader(p).trim().split("\n");
         float titleH = 108 + locLines.length * 34 + 34;
         drawFitted(c, Model.exportTitle(p),
@@ -375,10 +437,36 @@ public final class ExportRenderer {
         Paint sub = paint(0xFF37474F, 26f, false);
         float ly = 100;
         for (String line : locLines) { c.drawText(line, 36, ly, sub); ly += 34; }
-        c.drawText("Tampilan: " + (cumulative
-                        ? "Keseluruhan (kumulatif, yang nyambung digabung)"
-                        : "Per Tanggal Update"),
-                36, ly + 4, paint(GREY, 24f, false));
+        drawFitted(c, subtitle, 36, ly + 4, paint(GREY, 24f, false), width - 72);
+        return titleH;
+    }
+
+    /** Kartu detail volume di PNG. Kembalikan y bawah kartu. */
+    private static float drawVolumeCard(Canvas c, Model.Project p,
+                                        float cardX, float cardY, float cardW) {
+        float scale = 2.2f;
+        List<ExportPlan.Block> blocks = ExportPlan.volumeBlocks(p, cardW, scale);
+        float cardH = 16;
+        for (ExportPlan.Block b : blocks) cardH += b.height;
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setStyle(Paint.Style.FILL);
+        bg.setColor(BG);
+        c.drawRoundRect(new RectF(cardX, cardY, cardX + cardW, cardY + cardH),
+                22, 22, bg);
+        card(c, cardX, cardY, cardW, cardH, 22);
+        float y = cardY + 8;
+        for (ExportPlan.Block b : blocks) {
+            drawBlock(c, b, cardX, y, cardW, scale);
+            y += b.height;
+        }
+        return cardY + cardH;
+    }
+
+    /** Badan PNG monitoring. Kembalikan y bawah kartu rekap. */
+    private static float drawMonitoringBody(Canvas c, Model.Project p,
+                                            boolean cumulative, int width,
+                                            float titleH) {
+        float labelW = 300, plotW = width - 72 - labelW, rulerH = 56, rowH = 50;
         float mapTop = titleH + 14;
         StripMapView.drawMap(c, p, 36, mapTop, labelW, plotW, rulerH, rowH, 24f,
                 null, cumulative, Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY);
@@ -413,5 +501,6 @@ public final class ExportRenderer {
             drawBlock(c, b, cardX, y, cardW, scale);
             y += b.height;
         }
+        return cardY + cardH;
     }
 }

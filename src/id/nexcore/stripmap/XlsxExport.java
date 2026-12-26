@@ -14,7 +14,7 @@ import java.util.zip.ZipOutputStream;
 /**
  * Ekspor Excel .xlsx sungguhan (zip + XML, tanpa library eksternal).
  * Detail dan komplit agar bisa diedit manual dan dilanjutkan di Excel
- * bila HP mati: sheet Lokasi / Segmen / Pengecualian / Rekap /
+ * bila HP mati: sheet Lokasi / Segmen / Pengecualian / Rekap / Volume /
  * Sisa &amp; Celah / Legenda &amp; Warna / Petunjuk, dengan rumus hidup
  * (panjang dari STA, SUMIFS selesai, SUMPRODUCT pengecualian per jenis,
  * target bersih, sisa, persen). Sel kuning pucat = isian manual,
@@ -31,7 +31,7 @@ public final class XlsxExport {
     private XlsxExport() {}
 
     public static final String[] SHEET_NAMES = {
-            "Lokasi", "Segmen", "Pengecualian", "Rekap",
+            "Lokasi", "Segmen", "Pengecualian", "Rekap", "Volume",
             "Sisa & Celah", "Legenda & Warna", "Petunjuk"};
 
     private static final int SEG_HEADER_ROW = 3;
@@ -187,6 +187,8 @@ public final class XlsxExport {
                     "#,##0.##;-#,##0.##;\"\"", "right", true, false);
         }
         int formulaText() { return xf(font(false, 11, "FF1B3A24"), fill("FFE8F5E9"), null, "center", true, false); }
+        int inputNum3() { return xf(font(false, 11, "FF263238"), fill("FFFFF8E1"), "0.000", "right", true, false); }
+        int formula3()  { return xf(font(false, 11, "FF1B3A24"), fill("FFE8F5E9"), "#,##0.000", "right", true, false); }
         int formulaPct()  { return xf(font(true, 11, "FF1B3A24"), fill("FFE8F5E9"), "0.0%", "right", true, false); }
         int cell()     { return xf(font(false, 11, "FF263238"), fill(null), null, "left", true, true); }
         int cellAlt()  { return xf(font(false, 11, "FF263238"), fill("FFF7FAF7"), null, "left", true, true); }
@@ -322,6 +324,7 @@ public final class XlsxExport {
         sheets.add(sheetSegmen(p, st));
         sheets.add(sheetPengecualian(p, st));
         sheets.add(sheetRekap(p, Model.exportTitle(p), st));
+        sheets.add(sheetVolume(p, Model.exportTitle(p), st));
         sheets.add(sheetSisa(p, st));
         sheets.add(sheetLegenda(p, st));
         sheets.add(sheetPetunjuk(p, st));
@@ -519,8 +522,9 @@ public final class XlsxExport {
         s.colWidths = new double[]{24, 42, 62};
         s.freezeRow = 3;
         titleBlock(s, st, "LOKASI PEKERJAAN — " + label,
-                "Sel kuning pucat = isian manual. Sel hijau pucat = rumus, berubah otomatis. "
-                        + "Ubah CPCL di sini, rekap ikut berubah.", 3);
+                "Sel KUNING = isian manual, tinggal isi menyesuaikan lapangan. "
+                        + "Sel HIJAU = rumus hidup, jangan ditimpa. Ubah CPCL di sini, "
+                        + "STA akhir/target/Rekap/Volume ikut berubah otomatis.", 3);
         String[][] fields = {
                 {"Nama Pekerjaan", p.name, "Mis. Rehabilitasi Jaringan Tersier"},
                 {"Kabupaten", p.kabupaten, ""},
@@ -571,6 +575,10 @@ public final class XlsxExport {
         s.put(mode, 2, Cell.text(cumulative
                 ? "Keseluruhan (kumulatif, yang nyambung digabung)"
                 : "Per Tanggal Update", st.input()));
+        s.validations.add(new String[]{"B" + mode,
+                "\"Per Tanggal Update,Keseluruhan (kumulatif, yang nyambung digabung)\""});
+        s.put(mode, 3, Cell.text("Pilih dari daftar turun (catatan tampilan aplikasi).",
+                st.note()));
         s.put(mode + 1, 1, Cell.text("Sumber data", st.label()));
         s.put(mode + 1, 2, Cell.text("Ekspor dari aplikasi Monitoring Pekerjaan Irigasi Tersier. "
                 + "File ini bisa diedit dan dilanjutkan manual di Excel.", st.note()));
@@ -585,9 +593,11 @@ public final class XlsxExport {
         s.freezeRow = SEG_FIRST_ROW;
         s.printTitleRows = SEG_HEADER_ROW;
         titleBlock(s, st, "SEGMEN PEKERJAAN",
-                "Isi/ubah Sisi, Jenis, STA awal (m), STA akhir (m), Tanggal, Catatan. "
-                        + "Panjang terhitung rumus. Baris kosong di bawah siap diisi manual. "
-                        + "STA dalam meter mutlak (0+075 = 75).", 11);
+                "Sel KUNING tinggal isi: Sisi/Jenis (daftar turun), STA awal (m), "
+                        + "STA akhir (m), Tanggal, Catatan. Sel HIJAU rumus (No, Panjang, "
+                        + "teks STA, Peringatan) jangan ditimpa. " + SEG_EXTRA_ROWS
+                        + " baris kosong berumus siap tambah segmen. STA meter mutlak "
+                        + "(0+075 = 75).", 11);
         headerRow(s, st, SEG_HEADER_ROW, "No", "Sisi", "Jenis",
                 "STA awal (m)", "STA akhir (m)", "Panjang (m)\n(rumus)",
                 "Tanggal Update", "Catatan", "STA awal\n(rumus)", "STA akhir\n(rumus)",
@@ -596,8 +606,10 @@ public final class XlsxExport {
         for (int i = 0; i < p.segments.size() + SEG_EXTRA_ROWS; i++) {
             int r = SEG_FIRST_ROW + i;
             Model.Segment seg = i < p.segments.size() ? p.segments.get(i) : null;
-            int rowStyle = i % 2 == 0 ? st.cell() : st.cellAlt();
-            s.put(r, 1, Cell.num(i + 1, st.center()));
+            s.put(r, 1, Cell.formula(
+                    "IF(AND(B" + r + "=\"\",C" + r + "=\"\",D" + r + "=\"\",E" + r
+                            + "=\"\"),\"\",ROW()-" + (SEG_FIRST_ROW - 1) + ")",
+                    seg == null ? 0 : i + 1, st.formulaHideZero()));
             if (seg != null) {
                 Model.WorkType t = p.typeById(seg.typeId);
                 s.put(r, 2, Cell.text(Logic.sideLabel(seg.side), st.input()));
@@ -611,7 +623,8 @@ public final class XlsxExport {
                 s.put(r, 8, Cell.text(seg.note, st.input()));
             } else {
                 for (int c : new int[]{2, 3, 4, 5, 7, 8})
-                    s.put(r, c, Cell.blank(c == 4 || c == 5 ? st.inputNum() : st.input()));
+                    s.put(r, c, Cell.blank(c == 4 || c == 5 ? st.inputNum()
+                            : c == 7 ? st.inputDate() : st.input()));
             }
             double len = seg == null ? 0 : Math.max(0, seg.end - seg.start);
             s.put(r, 6, Cell.formula(
@@ -631,11 +644,23 @@ public final class XlsxExport {
             s.put(r, 11, Cell.formulaText(warnFormula,
                     seg != null && segmentOverlaps(p, seg)
                             ? "⚠ Tumpang tindih sisi+jenis sama" : "", st.warn()));
-            if (seg == null) s.put(r, 1, Cell.blank(st.center()));
-            else s.rows.get(r).put(1, Cell.num(i + 1, st.center()));
-            // Gaya baris bergantian untuk sel non-input kosong.
-            if (seg == null) s.put(r, 1, Cell.blank(rowStyle));
         }
+        int segSum = lastRow + 2;
+        s.put(segSum, 1, Cell.text("Jumlah segmen terisi (rumus)", st.label()));
+        s.merge(segSum, 1, segSum, 3);
+        s.put(segSum, 4, Cell.formula(
+                "COUNT(D$" + SEG_FIRST_ROW + ":D$" + lastRow + ")",
+                p.segments.size(), st.formula()));
+        s.put(segSum + 1, 1, Cell.text("Total panjang semua segmen (rumus)", st.label()));
+        s.merge(segSum + 1, 1, segSum + 1, 3);
+        double segTotalLen = 0;
+        for (Model.Segment sg : p.segments)
+            segTotalLen += Math.max(0, sg.end - sg.start);
+        s.put(segSum + 1, 4, Cell.formula(
+                "SUM(F$" + SEG_FIRST_ROW + ":F$" + lastRow + ")", segTotalLen, st.formula()));
+        s.put(segSum + 1, 5, Cell.text(
+                "m (semua sisi+jenis; rincian per sisi+jenis ada di Rekap).", st.note()));
+        s.merge(segSum + 1, 5, segSum + 1, 11);
         s.autoFilter = "A" + SEG_HEADER_ROW + ":K" + lastRow;
         s.validations.add(new String[]{"B" + SEG_FIRST_ROW + ":B" + lastRow,
                 "\"Kiri,Kanan,Keduanya\""});
@@ -673,10 +698,12 @@ public final class XlsxExport {
         s.freezeRow = EXC_FIRST_ROW;
         s.printTitleRows = EXC_HEADER_ROW;
         titleBlock(s, st, "PENGECUALIAN (BUKAN PEKERJAAN)",
-                "Jalan umum / eksisting lama / dll. Kolom \"Berlaku untuk jenis\" diisi "
-                        + "\"Semua jenis pekerjaan\" atau nama jenis dipisah titik koma, "
-                        + "mis. Galian Tanah; Pasangan Batu. Kolom penanda per jenis di kanan "
-                        + "terhitung rumus dari kolom itu dan dipakai Rekap.", widths.length);
+                "Sel KUNING tinggal isi. Jalan umum / eksisting lama / dll. Kolom "
+                        + "\"Berlaku untuk jenis\" diisi \"Semua jenis pekerjaan\" atau nama "
+                        + "jenis dipisah titik koma, mis. Galian Tanah; Pasangan Batu. "
+                        + "Sel HIJAU rumus (No, Panjang, teks STA, penanda Kena per jenis) "
+                        + "jangan ditimpa; penanda dipakai Rekap. " + EXC_EXTRA_ROWS
+                        + " baris kosong berumus siap tambah.", widths.length);
         headerRow(s, st, EXC_HEADER_ROW, "No", "Nama / Alasan", "Sisi",
                 "Berlaku untuk jenis", "STA awal (m)", "STA akhir (m)",
                 "Panjang (m)\n(rumus)", "Catatan", "STA awal\n(rumus)", "STA akhir\n(rumus)",
@@ -693,8 +720,11 @@ public final class XlsxExport {
         for (int i = 0; i < p.exclusions.size() + EXC_EXTRA_ROWS; i++) {
             int r = EXC_FIRST_ROW + i;
             Model.Exclusion e = i < sortedExcl.size() ? sortedExcl.get(i) : null;
+            s.put(r, 1, Cell.formula(
+                    "IF(AND(B" + r + "=\"\",E" + r + "=\"\",F" + r + "=\"\"),\"\",ROW()-"
+                            + (EXC_FIRST_ROW - 1) + ")",
+                    e == null ? 0 : i + 1, st.formulaHideZero()));
             if (e != null) {
-                s.put(r, 1, Cell.num(i + 1, st.center()));
                 s.put(r, 2, Cell.text(e.reason, st.input()));
                 s.put(r, 3, Cell.text(Logic.sideLabel(e.side), st.input()));
                 s.put(r, 4, Cell.text(scopeText(p, e), st.input()));
@@ -702,7 +732,6 @@ public final class XlsxExport {
                 s.put(r, 6, Cell.num(e.end, st.inputNum()));
                 s.put(r, 8, Cell.text(e.note, st.input()));
             } else {
-                s.put(r, 1, Cell.num(i + 1, st.center()));
                 for (int c : new int[]{2, 3, 4, 5, 6, 8})
                     s.put(r, c, Cell.blank(c == 5 || c == 6 ? st.inputNum() : st.input()));
             }
@@ -739,6 +768,23 @@ public final class XlsxExport {
         s.autoFilter = "A" + EXC_HEADER_ROW + ":" + colName(widths.length) + lastRow;
         s.validations.add(new String[]{"C" + EXC_FIRST_ROW + ":C" + lastRow,
                 "\"Kiri,Kanan,Keduanya\""});
+        int excSum = lastRow + 2;
+        s.put(excSum, 1, Cell.text("Jumlah pengecualian terisi (rumus)", st.label()));
+        s.merge(excSum, 1, excSum, 4);
+        s.put(excSum, 5, Cell.formula(
+                "COUNT(E$" + EXC_FIRST_ROW + ":E$" + lastRow + ")",
+                p.exclusions.size(), st.formula()));
+        s.put(excSum + 1, 1, Cell.text("Total panjang pengecualian (rumus)", st.label()));
+        s.merge(excSum + 1, 1, excSum + 1, 4);
+        double excTotalLen = 0;
+        for (Model.Exclusion ex : p.exclusions)
+            excTotalLen += Math.max(0, ex.end - ex.start);
+        s.put(excSum + 1, 5, Cell.formula(
+                "SUM(G$" + EXC_FIRST_ROW + ":G$" + lastRow + ")", excTotalLen, st.formula()));
+        s.put(excSum + 1, 6, Cell.text(
+                "m (semua sisi; yang mengurangi target per jenis dihitung di Rekap).",
+                st.note()));
+        s.merge(excSum + 1, 6, excSum + 1, 11);
         return s;
     }
 
@@ -758,8 +804,9 @@ public final class XlsxExport {
         double cpcl = p.effectiveCpcl();
         titleBlock(s, st, "REKAP — " + label,
                 Model.locationHeader(p).trim().replace("\n", "  ")
-                        + "  |  Semua angka di sheet ini rumus hidup dari sheet Lokasi, "
-                        + "Segmen, dan Pengecualian.", 10);
+                        + "  |  Semua angka di sheet ini HIJAU rumus hidup dari Lokasi, "
+                        + "Segmen, Pengecualian — jangan ditimpa; ubah data di sheet "
+                        + "kuningnya, rekap m lari/sisa/progres berubah otomatis.", 10);
         int excLast = EXC_FIRST_ROW + p.exclusions.size() + EXC_EXTRA_ROWS - 1;
         int flagFirstCol = 12;
 
@@ -767,11 +814,18 @@ public final class XlsxExport {
         int r = 4;
         s.put(r, 1, Cell.text("Total m Lari (Kiri + Kanan)", st.label()));
         s.merge(r, 1, r, 10);
-        s.put(r + 1, 1, Cell.text("CPCL " + Logic.formatMeters(cpcl)
-                + " • target kiri " + Logic.formatMeters(cpcl)
-                + " • target kanan " + Logic.formatMeters(cpcl)
-                + " • Total target kotor " + Logic.formatNumberId(p.totalMLari())
-                + " m lari", st.note()));
+        s.put(r + 1, 1, Cell.formulaText(
+                "\"CPCL \"&TEXT(Lokasi!$B$" + LOK_CPCL_ROW + ",\"#,##0.##\")&\" m"
+                        + " • target kiri \"&TEXT(Lokasi!$B$" + LOK_CPCL_ROW
+                        + ",\"#,##0.##\")&\" m • target kanan \"&TEXT(Lokasi!$B$"
+                        + LOK_CPCL_ROW + ",\"#,##0.##\")&\" m • Total target kotor \""
+                        + "&TEXT(2*Lokasi!$B$" + LOK_CPCL_ROW
+                        + ",\"#,##0.##\")&\" m lari (rumus dari Lokasi)\"",
+                "CPCL " + Logic.formatMeters(cpcl)
+                        + " • target kiri " + Logic.formatMeters(cpcl)
+                        + " • target kanan " + Logic.formatMeters(cpcl)
+                        + " • Total target kotor " + Logic.formatNumberId(p.totalMLari())
+                        + " m lari (rumus dari Lokasi)", st.formulaText()));
         s.merge(r + 1, 1, r + 1, 10);
         int head = r + 2;
         headerRow(s, st, head, "Warna", "Jenis", "Selesai kiri (m)",
@@ -873,6 +927,384 @@ public final class XlsxExport {
                 + ":$G$" + excLast + ")";
     }
 
+    // ---------- Sheet Volume (v2.3) ----------
+    private static final int VOL_EXTRA_ROWS = 15;
+
+    /**
+     * Sheet Volume berumus hidup: titik ukur input kuning + baris kosong,
+     * rata-rata AVERAGE dari semua titik, panjang otomatis dari Rekap
+     * (override manual per sisi), volume kiri/kanan/total, material
+     * terpakai, koefisien + sumber. Mengedit dimensi titik langsung
+     * mengubah rata-rata, volume, dan material.
+     */
+    private static Sheet sheetVolume(Model.Project p, String label, Styles st) {
+        Sheet s = new Sheet("Volume");
+        s.colWidths = new double[]{6, 26, 14, 11, 11, 11, 11, 11, 11, 11, 11};
+        s.freezeRow = 5;
+        s.printTitleRows = 4;
+        Volume.Result r = Volume.compute(p);
+        Model.VolumeSettings vs = p.volume == null
+                ? new Model.VolumeSettings() : p.volume;
+        int n = p.points == null ? 0 : p.points.size();
+        titleBlock(s, st, "VOLUME TERPASANG — " + label,
+                "Titik ukur STA digabung: rata-rata tiap dimensi dari SEMUA titik. "
+                        + "Sel KUNING tinggal isi (dimensi, pengaturan, koefisien, override), "
+                        + "sel HIJAU rumus jangan ditimpa. Edit dimensi titik, "
+                        + "rata-rata/volume/material berubah otomatis. Hanya volume "
+                        + "terpasang, tanpa material masuk/sisa. B1/B2 hanya tercatat, "
+                        + "tidak dipakai hitungan. " + Volume.SOURCE, 11);
+
+        int first = 5;
+        int last = first + n + VOL_EXTRA_ROWS - 1;
+        int avgRow = last + 1;
+        int countRow = avgRow + 1;
+        int setSection = countRow + 2;
+        int jenisPas = setSection + 1, jenisPles = setSection + 2, jenisAc = setSection + 3;
+        int modePles = setSection + 4, manPles = setSection + 5;
+        int modeAc = setSection + 6, manAc = setSection + 7;
+        int lenHeader = manAc + 2;
+        int lenPasL = lenHeader + 1, lenPasR = lenHeader + 2;
+        int lenPlesL = lenHeader + 3, lenPlesR = lenHeader + 4;
+        int lenAcL = lenHeader + 5, lenAcR = lenHeader + 6;
+        int volSection = lenHeader + 8;
+        int topL = volSection + 1, topR = volSection + 2;
+        int hPles = volSection + 3, hAc = volSection + 4;
+        int volHeader = volSection + 5;
+        int volPas = volSection + 6, volPles = volSection + 7, volAc = volSection + 8;
+        int matSection = volAc + 2;
+        int matBatu = matSection + 1, matPasirPas = matSection + 2;
+        int matPasirPles = matSection + 3, matPasirTot = matSection + 4;
+        int matSemenPas = matSection + 5, matSemenPles = matSection + 6;
+        int matSemenAc = matSection + 7, matSemenTot = matSection + 8;
+        int matZak = matSection + 9;
+        int koefSection = matZak + 2;
+        int kBatu = koefSection + 1, kSemenPas = koefSection + 2;
+        int kPasirPas = koefSection + 3, kSemenPles = koefSection + 4;
+        int kPasirPles = koefSection + 5, kSemenAc = koefSection + 6;
+        int rumusSection = kSemenAc + 2;
+
+        // --- Tabel titik ukur ---
+        s.put(3, 1, Cell.text("Titik Ukur STA (dimensi meter; B1/B2 tercatat opsional, tidak dipakai hitungan)", st.label()));
+        s.merge(3, 1, 3, 11);
+        headerRow(s, st, 4, "No", "Nama / STA titik", "Tanggal",
+                "a1\n(atas pasangan kiri)", "a2\n(atas pasangan kanan)",
+                "b1\n(bawah pasangan kiri)", "b2\n(bawah pasangan kanan)",
+                "H\n(tinggi)", "t", "B1 bukaan atas\nsaluran (tercatat)",
+                "B2 dasar\nsaluran (tercatat)");
+        for (int i = 0; i < n + VOL_EXTRA_ROWS; i++) {
+            int row = first + i;
+            Model.MeasurePoint pt = i < n ? p.points.get(i) : null;
+            s.put(row, 1, Cell.formula(
+                    "IF(AND(B" + row + "=\"\",D" + row + "=\"\"),\"\",ROW()-" + (first - 1) + ")",
+                    pt == null ? 0 : i + 1, st.formulaHideZero()));
+            if (pt != null) {
+                s.put(row, 2, Cell.text(pt.name, st.input()));
+                if (pt.date != null && !pt.date.isEmpty())
+                    s.put(row, 3, Cell.num(excelSerial(pt.date), st.inputDate()));
+                else
+                    s.put(row, 3, Cell.blank(st.inputDate()));
+                double[] dims = {pt.a1, pt.a2, pt.b1, pt.b2, pt.h, pt.t};
+                for (int c = 0; c < dims.length; c++)
+                    s.put(row, 4 + c, Cell.num(dims[c], st.inputNum3()));
+                s.put(row, 10, pt.capB1 == null ? Cell.blank(st.inputNum3())
+                        : Cell.num(pt.capB1, st.inputNum3()));
+                s.put(row, 11, pt.capB2 == null ? Cell.blank(st.inputNum3())
+                        : Cell.num(pt.capB2, st.inputNum3()));
+            } else {
+                s.put(row, 2, Cell.blank(st.input()));
+                s.put(row, 3, Cell.blank(st.inputDate()));
+                for (int c = 4; c <= 11; c++) s.put(row, c, Cell.blank(st.inputNum3()));
+            }
+        }
+        s.autoFilter = "A4:K" + last;
+        // Rata-rata AVERAGE dari semua titik (baris kosong tidak dihitung).
+        s.put(avgRow, 1, Cell.text("Rata-rata dari semua titik (rumus)", st.label()));
+        s.merge(avgRow, 1, avgRow, 3);
+        double[] avgs = {r.avgA1, r.avgA2, r.avgB1, r.avgB2, r.avgH, r.avgT,
+                r.avgCapB1 == null ? 0 : r.avgCapB1,
+                r.avgCapB2 == null ? 0 : r.avgCapB2};
+        for (int c = 0; c < avgs.length; c++) {
+            String col = colName(4 + c);
+            s.put(avgRow, 4 + c, Cell.formula(
+                    "IF(COUNT(" + col + "$" + first + ":" + col + "$" + last
+                            + ")=0,0,AVERAGE(" + col + "$" + first + ":" + col + "$" + last + "))",
+                    avgs[c], st.formula3()));
+        }
+        s.put(countRow, 1, Cell.text("Jumlah titik ukur (rumus)", st.label()));
+        s.merge(countRow, 1, countRow, 3);
+        s.put(countRow, 4, Cell.formula("COUNT(D$" + first + ":D$" + last + ")",
+                n, st.formula()));
+        s.put(countRow, 5, Cell.text("titik. Tanpa titik volume = 0.", st.note()));
+        s.merge(countRow, 5, countRow, 11);
+
+        // --- Pengaturan ---
+        sectionRow(s, st, setSection, "Pengaturan Volume");
+        settingText(s, st, jenisPas, "Nama jenis pasangan",
+                r.pasanganType == null ? Volume.TYPE_PASANGAN_NAME : r.pasanganType.name,
+                "Dicari di sheet Rekap untuk panjang otomatis. Samakan bila jenis diganti nama.");
+        settingText(s, st, jenisPles, "Nama jenis plesteran",
+                r.plesterType == null ? Volume.TYPE_PLESTER_NAME : r.plesterType.name,
+                "Dicari di sheet Rekap untuk panjang otomatis.");
+        settingText(s, st, jenisAc, "Nama jenis acian",
+                r.acianType == null ? Volume.TYPE_ACIAN_NAME : r.acianType.name,
+                "Dicari di sheet Rekap untuk panjang otomatis.");
+        settingText(s, st, modePles, "Tinggi plesteran",
+                Volume.heightModeLabel(vs.plesterHeightMode),
+                "Pilih: H saja / H + t / Manual.");
+        settingNum(s, st, manPles, "Tinggi manual plesteran (m)",
+                vs.plesterManualHeight, "Hanya dipakai bila tinggi plesteran = Manual.");
+        settingText(s, st, modeAc, "Tinggi acian",
+                Volume.heightModeLabel(vs.acianHeightMode),
+                "Pilih: H saja / H + t / Manual.");
+        settingNum(s, st, manAc, "Tinggi manual acian (m)",
+                vs.acianManualHeight, "Hanya dipakai bila tinggi acian = Manual.");
+        s.validations.add(new String[]{"D" + modePles, "\"H saja,H + t,Manual\""});
+        s.validations.add(new String[]{"D" + modeAc, "\"H saja,H + t,Manual\""});
+        StringBuilder typeList = new StringBuilder("\"");
+        for (int i = 0; i < p.types.size(); i++) {
+            if (i > 0) typeList.append(",");
+            typeList.append(p.types.get(i).name.replace("\"", ""));
+        }
+        typeList.append("\"");
+        for (int jr : new int[]{jenisPas, jenisPles, jenisAc})
+            s.validations.add(new String[]{"D" + jr, typeList.toString()});
+
+        // --- Panjang per sisi ---
+        s.put(lenHeader, 1, Cell.text("Panjang (m)", st.header()));
+        s.merge(lenHeader, 1, lenHeader, 3);
+        s.put(lenHeader, 4, Cell.text("Otomatis\n(rumus)", st.header()));
+        s.put(lenHeader, 5, Cell.text("Override\nmanual", st.header()));
+        s.put(lenHeader, 6, Cell.text("Dipakai\n(rumus)", st.header()));
+        s.put(lenHeader, 7, Cell.text("Keterangan", st.header()));
+        s.merge(lenHeader, 7, lenHeader, 11);
+        s.rowHeights.put(lenHeader, 32.0);
+        // Panjang otomatis Excel dari Rekap (SUMIFS). Di aplikasi segmen
+        // tumpang tindih digabung; di Excel terhitung dobel — override
+        // manual untuk menyamakan angka aplikasi.
+        double pasLAutoXl = rawLen(p, Logic.SIDE_LEFT, r.pasanganType);
+        double pasRAutoXl = rawLen(p, Logic.SIDE_RIGHT, r.pasanganType);
+        double plesLAutoXl = rawLen(p, Logic.SIDE_LEFT, r.plesterType);
+        double plesRAutoXl = rawLen(p, Logic.SIDE_RIGHT, r.plesterType);
+        double acLAutoXl = rawLen(p, Logic.SIDE_LEFT, r.acianType);
+        double acRAutoXl = rawLen(p, Logic.SIDE_RIGHT, r.acianType);
+        lengthRow(s, st, lenPasL, "Panjang Pasangan Batu kiri", jenisPas, "C",
+                pasLAutoXl, vs.pasanganLeftOverride);
+        lengthRow(s, st, lenPasR, "Panjang Pasangan Batu kanan", jenisPas, "D",
+                pasRAutoXl, vs.pasanganRightOverride);
+        lengthRow(s, st, lenPlesL, "Panjang Plesteran kiri", jenisPles, "C",
+                plesLAutoXl, vs.plesterLeftOverride);
+        lengthRow(s, st, lenPlesR, "Panjang Plesteran kanan", jenisPles, "D",
+                plesRAutoXl, vs.plesterRightOverride);
+        lengthRow(s, st, lenAcL, "Panjang Acian kiri", jenisAc, "C",
+                acLAutoXl, vs.acianLeftOverride);
+        lengthRow(s, st, lenAcR, "Panjang Acian kanan", jenisAc, "D",
+                acRAutoXl, vs.acianRightOverride);
+        double pasL = usedXl(pasLAutoXl, vs.pasanganLeftOverride);
+        double pasR = usedXl(pasRAutoXl, vs.pasanganRightOverride);
+        double plesL = usedXl(plesLAutoXl, vs.plesterLeftOverride);
+        double plesR = usedXl(plesRAutoXl, vs.plesterRightOverride);
+        double acL = usedXl(acLAutoXl, vs.acianLeftOverride);
+        double acR = usedXl(acRAutoXl, vs.acianRightOverride);
+
+        // --- Volume ---
+        sectionRow(s, st, volSection, "Volume Terpasang");
+        String avgA1 = "D$" + avgRow, avgA2 = "E$" + avgRow;
+        String avgB1 = "F$" + avgRow, avgB2 = "G$" + avgRow;
+        String avgH = "H$" + avgRow, avgT = "I$" + avgRow;
+        String count = "$D$" + countRow;
+        valueRow(s, st, topL, "Lebar atas pasangan rata kiri (m)",
+                avgA1, r.topLeft,
+                "Selalu dari rata a1. B1 tercatat saja, tidak dipakai hitungan.");
+        valueRow(s, st, topR, "Lebar atas pasangan rata kanan (m)",
+                avgA2, r.topRight,
+                "Selalu dari rata a2. B2 tercatat saja, tidak dipakai hitungan.");
+        valueRow(s, st, hPles, "Tinggi plesteran terpilih (m)",
+                "IF($D$" + modePles + "=\"H + t\"," + avgH + "+" + avgT
+                        + ",IF($D$" + modePles + "=\"Manual\",$D$" + manPles + "," + avgH + "))",
+                r.plesterHeight, "Sesuai pengaturan tinggi plesteran.");
+        valueRow(s, st, hAc, "Tinggi acian terpilih (m)",
+                "IF($D$" + modeAc + "=\"H + t\"," + avgH + "+" + avgT
+                        + ",IF($D$" + modeAc + "=\"Manual\",$D$" + manAc + "," + avgH + "))",
+                r.acianHeight, "Sesuai pengaturan tinggi acian.");
+        s.put(volHeader, 1, Cell.text("Hasil", st.header()));
+        s.merge(volHeader, 1, volHeader, 3);
+        s.put(volHeader, 4, Cell.text("Kiri (rumus)", st.header()));
+        s.put(volHeader, 5, Cell.text("Kanan (rumus)", st.header()));
+        s.put(volHeader, 6, Cell.text("Total (rumus)", st.header()));
+        s.put(volHeader, 7, Cell.text("Rumus", st.header()));
+        s.merge(volHeader, 7, volHeader, 11);
+        s.rowHeights.put(volHeader, 32.0);
+        double pasVolL = n == 0 ? 0 : (r.avgA1 + r.avgB1) / 2 * (r.avgH + r.avgT) * pasL;
+        double pasVolR = n == 0 ? 0 : (r.avgA2 + r.avgB2) / 2 * (r.avgH + r.avgT) * pasR;
+        double plesVolL = n == 0 ? 0 : (r.plesterHeight + r.topLeft) * plesL;
+        double plesVolR = n == 0 ? 0 : (r.plesterHeight + r.topRight) * plesR;
+        double acVolL = n == 0 ? 0 : (r.acianHeight + r.topLeft) * acL;
+        double acVolR = n == 0 ? 0 : (r.acianHeight + r.topRight) * acR;
+        resultRow(s, st, volPas, "Volume Pasangan Batu (m3)",
+                "IF(" + count + "=0,0,(" + avgA1 + "+" + avgB1 + ")/2*(" + avgH + "+" + avgT
+                        + ")*$F$" + lenPasL + ")",
+                "IF(" + count + "=0,0,(" + avgA2 + "+" + avgB2 + ")/2*(" + avgH + "+" + avgT
+                        + ")*$F$" + lenPasR + ")",
+                pasVolL, pasVolR,
+                "Kiri (a1+b1)/2 x (H+t) x panjang kiri; kanan a2/b2.");
+        resultRow(s, st, volPles, "Luas Plesteran dalam + atas (m2)",
+                "IF(" + count + "=0,0,($D$" + hPles + "+$D$" + topL + ")*$F$" + lenPlesL + ")",
+                "IF(" + count + "=0,0,($D$" + hPles + "+$D$" + topR + ")*$F$" + lenPlesR + ")",
+                plesVolL, plesVolR,
+                "(Tinggi plesteran + rata a1 kiri / rata a2 kanan) x panjang sisi.");
+        resultRow(s, st, volAc, "Luas Acian dalam + atas (m2)",
+                "IF(" + count + "=0,0,($D$" + hAc + "+$D$" + topL + ")*$F$" + lenAcL + ")",
+                "IF(" + count + "=0,0,($D$" + hAc + "+$D$" + topR + ")*$F$" + lenAcR + ")",
+                acVolL, acVolR,
+                "(Tinggi acian + rata a1 kiri / rata a2 kanan) x panjang sisi.");
+
+        // --- Material terpakai ---
+        sectionRow(s, st, matSection, "Material Terpakai (volume terpasang saja)");
+        double pasTot = pasVolL + pasVolR;
+        double plesTot = plesVolL + plesVolR;
+        double acTot = acVolL + acVolR;
+        valueRow(s, st, matBatu, "Batu (m3)",
+                "$F$" + volPas + "*$D$" + kBatu, pasTot * Volume.KOEF_BATU_PER_M3,
+                "Volume pasangan x koefisien batu.");
+        valueRow(s, st, matPasirPas, "Pasir pasangan (m3)",
+                "$F$" + volPas + "*$D$" + kPasirPas, pasTot * Volume.KOEF_PASIR_PASANGAN,
+                "Volume pasangan x koefisien pasir pasangan.");
+        valueRow(s, st, matPasirPles, "Pasir plesteran (m3)",
+                "$F$" + volPles + "*$D$" + kPasirPles, plesTot * Volume.KOEF_PASIR_PLESTER,
+                "Luas plesteran x koefisien pasir plesteran.");
+        valueRow(s, st, matPasirTot, "Pasir total (m3)",
+                "$D$" + matPasirPas + "+$D$" + matPasirPles,
+                pasTot * Volume.KOEF_PASIR_PASANGAN + plesTot * Volume.KOEF_PASIR_PLESTER,
+                "Pasir pasangan + pasir plesteran.");
+        valueRow(s, st, matSemenPas, "Semen pasangan (kg)",
+                "$F$" + volPas + "*$D$" + kSemenPas, pasTot * Volume.KOEF_SEMEN_PASANGAN,
+                "Volume pasangan x koefisien semen pasangan.");
+        valueRow(s, st, matSemenPles, "Semen plesteran (kg)",
+                "$F$" + volPles + "*$D$" + kSemenPles, plesTot * Volume.KOEF_SEMEN_PLESTER,
+                "Luas plesteran x koefisien semen plesteran.");
+        valueRow(s, st, matSemenAc, "Semen acian (kg)",
+                "$F$" + volAc + "*$D$" + kSemenAc, acTot * Volume.KOEF_SEMEN_ACIAN,
+                "Luas acian x koefisien semen acian.");
+        double semenTot = pasTot * Volume.KOEF_SEMEN_PASANGAN
+                + plesTot * Volume.KOEF_SEMEN_PLESTER + acTot * Volume.KOEF_SEMEN_ACIAN;
+        valueRow(s, st, matSemenTot, "Semen total (kg)",
+                "$D$" + matSemenPas + "+$D$" + matSemenPles + "+$D$" + matSemenAc,
+                semenTot, "Semen pasangan + plesteran + acian.");
+        valueRow(s, st, matZak, "Semen total (zak 50 kg)",
+                "$D$" + matSemenTot + "/50", semenTot / Volume.KG_PER_ZAK,
+                "Semen total kg dibagi 50 kg per zak.");
+
+        // --- Koefisien ---
+        sectionRow(s, st, koefSection, "Koefisien Material Terpakai");
+        settingNum(s, st, kBatu, "Batu per m3 pasangan 1:4 (m3)",
+                Volume.KOEF_BATU_PER_M3, Volume.SOURCE);
+        settingNum(s, st, kSemenPas, "Semen per m3 pasangan 1:4 (kg)",
+                Volume.KOEF_SEMEN_PASANGAN, "");
+        settingNum(s, st, kPasirPas, "Pasir per m3 pasangan 1:4 (m3)",
+                Volume.KOEF_PASIR_PASANGAN, "");
+        settingNum(s, st, kSemenPles, "Semen per m2 plesteran 1:3, 1,5 cm (kg)",
+                Volume.KOEF_SEMEN_PLESTER, "");
+        settingNum(s, st, kPasirPles, "Pasir per m2 plesteran 1:3, 1,5 cm (m3)",
+                Volume.KOEF_PASIR_PLESTER, "");
+        settingNum(s, st, kSemenAc, "Semen per m2 acian (kg)",
+                Volume.KOEF_SEMEN_ACIAN, "");
+
+        // --- Rumus + catatan ---
+        sectionRow(s, st, rumusSection, "Rumus, Koefisien & Sumber");
+        int rr = rumusSection + 1;
+        for (String line : Volume.formulaLines()) {
+            s.put(rr, 1, Cell.text(line, st.cell()));
+            s.merge(rr, 1, rr, 11);
+            s.rowHeights.put(rr, 30.0);
+            rr++;
+        }
+        s.put(rr, 1, Cell.text("Catatan Excel: panjang otomatis diambil dari sheet Rekap "
+                + "(SUMIFS panjang segmen). Segmen tumpang tindih sisi+jenis sama terhitung "
+                + "dobel di Excel, sedangkan di aplikasi digabung dan dipotong pengecualian/"
+                + "rentang STA. Isi kolom Override manual untuk menyamakan panjang aplikasi.",
+                st.warn()));
+        s.merge(rr, 1, rr + 1, 11);
+        s.rowHeights.put(rr, 30.0);
+        return s;
+    }
+
+    private static double rawLen(Model.Project p, String side, Model.WorkType type) {
+        return type == null ? 0 : rawSegmentSum(p, side, type.id);
+    }
+
+    private static double usedXl(double auto, Double override) {
+        return override == null ? auto : Math.max(0, override);
+    }
+
+    private static void sectionRow(Sheet s, Styles st, int row, String title) {
+        s.put(row, 1, Cell.text(title, st.label()));
+        s.merge(row, 1, row, 11);
+    }
+
+    private static void settingText(Sheet s, Styles st, int row, String label,
+                                    String value, String note) {
+        s.put(row, 1, Cell.text(label, st.label()));
+        s.merge(row, 1, row, 3);
+        s.put(row, 4, Cell.text(value, st.input()));
+        s.merge(row, 4, row, 6);
+        if (note != null && !note.isEmpty()) {
+            s.put(row, 7, Cell.text(note, st.note()));
+            s.merge(row, 7, row, 11);
+        }
+    }
+
+    private static void settingNum(Sheet s, Styles st, int row, String label,
+                                   double value, String note) {
+        s.put(row, 1, Cell.text(label, st.label()));
+        s.merge(row, 1, row, 3);
+        s.put(row, 4, Cell.num(value, st.inputNum3()));
+        if (note != null && !note.isEmpty()) {
+            s.put(row, 7, Cell.text(note, st.note()));
+            s.merge(row, 7, row, 11);
+        }
+    }
+
+    private static void lengthRow(Sheet s, Styles st, int row, String label,
+                                  int jenisRow, String rekapCol,
+                                  double autoCached, Double override) {
+        s.put(row, 1, Cell.text(label, st.label()));
+        s.merge(row, 1, row, 3);
+        s.put(row, 4, Cell.formula(
+                "IFERROR(INDEX(Rekap!$" + rekapCol + ":$" + rekapCol
+                        + ",MATCH($D$" + jenisRow + ",Rekap!$B:$B,0)),0)",
+                autoCached, st.formula()));
+        s.put(row, 5, override == null ? Cell.blank(st.inputNum())
+                : Cell.num(override, st.inputNum()));
+        s.put(row, 6, Cell.formula("IF(E" + row + "=\"\",D" + row + ",E" + row + ")",
+                usedXl(autoCached, override), st.formula()));
+        s.put(row, 7, Cell.text("Otomatis dari Rekap; override kosong = otomatis.", st.note()));
+        s.merge(row, 7, row, 11);
+    }
+
+    private static void valueRow(Sheet s, Styles st, int row, String label,
+                                 String formula, double cached, String note) {
+        s.put(row, 1, Cell.text(label, st.label()));
+        s.merge(row, 1, row, 3);
+        s.put(row, 4, Cell.formula(formula, cached, st.formula3()));
+        if (note != null && !note.isEmpty()) {
+            s.put(row, 7, Cell.text(note, st.note()));
+            s.merge(row, 7, row, 11);
+        }
+    }
+
+    private static void resultRow(Sheet s, Styles st, int row, String label,
+                                  String formulaLeft, String formulaRight,
+                                  double cachedLeft, double cachedRight, String note) {
+        s.put(row, 1, Cell.text(label, st.label()));
+        s.merge(row, 1, row, 3);
+        s.put(row, 4, Cell.formula(formulaLeft, cachedLeft, st.formula3()));
+        s.put(row, 5, Cell.formula(formulaRight, cachedRight, st.formula3()));
+        s.put(row, 6, Cell.formula("D" + row + "+E" + row,
+                cachedLeft + cachedRight, st.formula3()));
+        s.put(row, 7, Cell.text(note, st.note()));
+        s.merge(row, 7, row, 11);
+    }
+
     // ---------- Sheet Sisa & Celah ----------
     private static Sheet sheetSisa(Model.Project p, Styles st) {
         Sheet s = new Sheet("Sisa & Celah");
@@ -880,9 +1312,11 @@ public final class XlsxExport {
         s.freezeRow = 4;
         s.printTitleRows = 3;
         titleBlock(s, st, "SISA / CELAH & PENGECUALIAN",
-                "Daftar dari aplikasi saat ekspor. Panjang terhitung rumus dari STA (m). "
-                        + "Baris ini catatan; mengubahnya tidak mengubah Rekap "
-                        + "(Rekap hidup dari sheet Segmen + Pengecualian).", 9);
+                "Daftar celah dari aplikasi saat ekspor (catatan; daftar ini tidak "
+                        + "terbentuk ulang otomatis dari Segmen — batas rumus Excel). "
+                        + "Panjang + Rentang STA HIJAU berumus. Total sisa per sisi+jenis "
+                        + "yang hidup ada di Rekap (Belum/Sisa). Baris kosong KUNING di "
+                        + "bawah siap catatan manual berumus.", 9);
         headerRow(s, st, 3, "Status", "Sisi", "Jenis / Alasan", "Berlaku untuk",
                 "STA awal (m)", "STA akhir (m)", "Panjang (m)\n(rumus)",
                 "Rentang STA (rumus)", "Catatan");
@@ -914,18 +1348,75 @@ public final class XlsxExport {
                 r++;
             }
         }
+        int snapLast = r - 1;
         if (r == 4) {
-            s.put(r, 1, Cell.text("Tidak ada sisa/pengecualian.", st.note()));
+            s.put(r, 1, Cell.text("Tidak ada sisa/pengecualian saat ekspor.", st.note()));
             s.merge(r, 1, r, 9);
-        } else {
-            s.autoFilter = "A3:I" + (r - 1);
+            snapLast = r;
+            r++;
         }
+        // Baris catatan manual kosong berumus (kuning isi, hijau hasil).
+        int manHead = r + 1;
+        s.put(manHead, 1, Cell.text("Catatan manual tambahan (isi sel kuning; "
+                + "panjang + rentang STA terhitung rumus)", st.label()));
+        s.merge(manHead, 1, manHead, 9);
+        int manFirst = manHead + 1;
+        int manRows = 10;
+        for (int i = 0; i < manRows; i++) {
+            int mr = manFirst + i;
+            s.put(mr, 1, Cell.blank(st.input()));
+            s.put(mr, 2, Cell.blank(st.input()));
+            s.put(mr, 3, Cell.blank(st.input()));
+            s.put(mr, 4, Cell.blank(st.input()));
+            s.put(mr, 5, Cell.blank(st.inputNum()));
+            s.put(mr, 6, Cell.blank(st.inputNum()));
+            s.put(mr, 7, Cell.formula(
+                    "IF(OR(E" + mr + "=\"\",F" + mr + "=\"\"),0,MAX(0,F" + mr + "-E" + mr + "))",
+                    0, st.formulaHideZero()));
+            s.put(mr, 8, Cell.formulaText(
+                    "IF(OR(E" + mr + "=\"\",F" + mr + "=\"\"),\"\",\"STA \"&" + staExpr("E" + mr)
+                            + "&\" - STA \"&" + staExpr("F" + mr)
+                            + "&\" (\"&TEXT(G" + mr + ",\"#,##0.##\")&\" m)\")",
+                    "", st.formulaText()));
+            s.put(mr, 9, Cell.blank(st.input()));
+        }
+        int manLast = manFirst + manRows - 1;
+        s.validations.add(new String[]{"A" + manFirst + ":A" + manLast,
+                "\"Belum dikerjakan,Belum diisi / cek,Pengecualian\""});
+        s.validations.add(new String[]{"B" + manFirst + ":B" + manLast,
+                "\"Kiri,Kanan\""});
+        StringBuilder sisaTypes = new StringBuilder("\"");
+        for (int i = 0; i < p.types.size(); i++) {
+            if (i > 0) sisaTypes.append(",");
+            sisaTypes.append(p.types.get(i).name.replace("\"", ""));
+        }
+        sisaTypes.append("\"");
+        s.validations.add(new String[]{"C" + manFirst + ":C" + manLast,
+                sisaTypes.toString()});
+        int totRow = manLast + 2;
+        double sisaTotal = 0;
+        for (String side : new String[]{Logic.SIDE_LEFT, Logic.SIDE_RIGHT})
+            for (Model.WorkType t : p.types)
+                for (Logic.Interval gap : Logic.gaps(p.staStart, p.staEnd,
+                        p.segmentIntervals(side, t.id), p.exclusionIntervals(side, t.id)))
+                    sisaTotal += Math.max(0, gap.end - gap.start);
+        s.put(totRow, 1, Cell.text("Total panjang sisa/celah di daftar ini (rumus)",
+                st.label()));
+        s.merge(totRow, 1, totRow, 6);
+        s.put(totRow, 7, Cell.formula(
+                "SUMIF(A$4:A$" + manLast + ",\"Belum*\",G$4:G$" + manLast + ")",
+                sisaTotal, st.formula()));
+        s.put(totRow, 8, Cell.text("m (catatan daftar; sisa resmi per jenis di Rekap)",
+                st.note()));
+        s.merge(totRow, 8, totRow, 9);
+        s.autoFilter = "A3:I" + snapLast;
         return s;
     }
 
     private static void putStaPair(Sheet s, Styles st, int r, double start, double end) {
-        s.put(r, 5, Cell.num(start, st.inputNum()));
-        s.put(r, 6, Cell.num(end, st.inputNum()));
+        // Snapshot ekspor (bukan input): putih; hasil panjang/rentang hijau rumus.
+        s.put(r, 5, Cell.num(start, st.center()));
+        s.put(r, 6, Cell.num(end, st.center()));
         s.put(r, 7, Cell.formula("MAX(0,F" + r + "-E" + r + ")",
                 Math.max(0, end - start), st.formula()));
         // Rentang lengkap: STA awal – STA akhir (jarak m)
@@ -948,12 +1439,17 @@ public final class XlsxExport {
         s.colWidths = new double[]{14, 34, 16, 58};
         s.freezeRow = 4;
         titleBlock(s, st, "LEGENDA & WARNA",
-                "Warna tiap jenis pekerjaan dan status, sama seperti strip map di aplikasi.", 4);
+                "Referensi warna strip map. Nama jenis HIJAU berumus dari Rekap "
+                        + "(ganti nama di Rekap + Segmen + Pengecualian + Volume agar "
+                        + "tetap sama). Warna/hex hanya bisa diganti di aplikasi.", 4);
         headerRow(s, st, 3, "Warna", "Jenis / Status", "Kode hex", "Keterangan");
         int r = 4;
-        for (Model.WorkType t : p.types) {
+        for (int ti = 0; ti < p.types.size(); ti++) {
+            Model.WorkType t = p.types.get(ti);
             s.put(r, 1, Cell.blank(st.swatch(t.color)));
-            s.put(r, 2, Cell.text(t.name, st.typeName(t.color)));
+            // Baris jenis tabel Total m Lari di Rekap mulai baris 7.
+            s.put(r, 2, Cell.formulaText("Rekap!B" + (7 + ti), t.name,
+                    st.formulaText()));
             s.put(r, 3, Cell.text(Logic.toHexColor(t.color), st.center()));
             s.put(r, 4, Cell.text("Jenis pekerjaan; warna bisa diganti di aplikasi "
                     + "(Pengaturan Warna).", st.cell()));
@@ -977,6 +1473,10 @@ public final class XlsxExport {
             s.rowHeights.put(r, 20.0);
             r++;
         }
+        s.put(r + 1, 1, Cell.text("Jumlah jenis pekerjaan (rumus)", st.label()));
+        s.merge(r + 1, 1, r + 1, 2);
+        s.put(r + 1, 3, Cell.formula("COUNTA(B$4:B$" + (3 + p.types.size()) + ")",
+                p.types.size(), st.formula()));
         return s;
     }
 
@@ -988,8 +1488,11 @@ public final class XlsxExport {
                 "File ini dibuat otomatis dari aplikasi Monitoring Pekerjaan Irigasi Tersier dan bisa "
                         + "dilanjutkan manual di Excel/WPS bila HP mati.", 1);
         String[] lines = {
-                "1. Sel KUNING PUCAT = isian manual. Sel HIJAU PUCAT = rumus, berubah "
-                        + "otomatis — jangan ditimpa kecuali memang mau mengunci angka manual.",
+                "1. Sel KUNING = isian manual, tinggal isi menyesuaikan lapangan. "
+                        + "Sel HIJAU = rumus hidup, berubah otomatis — JANGAN DITIMPA. "
+                        + "Semua sheet (Lokasi, Segmen, Pengecualian, Rekap, Volume, "
+                        + "Sisa & Celah, Legenda) mengikuti aturan ini; baris kosong "
+                        + "berumus sudah disiapkan untuk tambah data.",
                 "2. Sheet Lokasi: ubah CPCL (m) dan STA awal (m) di sel kuning. STA akhir, "
                         + "target kiri/kanan, dan total m lari terhitung rumus. "
                         + "CPCL = panjang saluran satu sisi; total m lari = 2 × CPCL.",
@@ -1016,14 +1519,35 @@ public final class XlsxExport {
                         + "STA dan bagian yang menabrak pengecualian juga tidak dipotong rumus "
                         + "Excel; di aplikasi dipotong dari rekap. Samakan datanya agar angka "
                         + "Excel dan aplikasi sama.",
-                "8. Sheet Sisa & Celah: daftar belum dikerjakan/belum diisi dan "
-                        + "pengecualian saat ekspor. Ini catatan; mengubahnya tidak mengubah "
-                        + "Rekap. Perbarui dari aplikasi bila pekerjaan berubah.",
+                "8. Sheet Sisa & Celah: daftar celah saat ekspor adalah catatan "
+                        + "(rumus Excel tidak membentuk ulang daftar celah dari Segmen); "
+                        + "panjang/rentang/total daftar berumus, dan baris kuning kosong "
+                        + "siap catatan manual. Total sisa per sisi+jenis yang hidup ada "
+                        + "di Rekap. Perbarui daftar dari aplikasi bila pekerjaan berubah.",
                 "9. Mode strip map Per Tanggal Update / Keseluruhan (kumulatif) ada di "
                         + "sheet Lokasi. Kumulatif hanya menggabungkan gambar segmen yang "
                         + "nyambung di aplikasi; data segmen di Excel tetap per segmen asli "
                         + "beserta tanggal updatenya.",
-                "10. Cetak: tiap sheet sudah landscape, fit-to-page, judul berulang, "
+                "10. Sheet Volume: titik ukur STA diisi di sel kuning (nama/STA titik, "
+                        + "tanggal, a1/a2 lebar atas pasangan, b1/b2 lebar bawah pasangan, "
+                        + "H, t, B1 bukaan atas saluran dan B2 dasar saluran tercatat "
+                        + "opsional). Baris kosong "
+                        + "berumus siap untuk titik berikutnya. Rata-rata AVERAGE dari "
+                        + "semua titik, panjang otomatis dari Rekap (override manual per "
+                        + "sisi bila mau), volume kiri/kanan/total, dan material terpakai "
+                        + "semua rumus hidup — edit dimensi, hasil langsung berubah. "
+                        + "Tinggi plesteran/acian dipilih terpisah: H saja / H + t / Manual. "
+                        + "Lebar atas plester/acian selalu rata a1/a2; B1/B2 tidak dipakai "
+                        + "hitungan volume, plesteran, acian, maupun material.",
+                "11. Volume hanya volume terpasang (tanpa material masuk/sisa). "
+                        + "Koefisien material sel KUNING di sheet Volume bisa diedit dan "
+                        + "material langsung berubah; " + Volume.SOURCE,
+                "12. Ganti nama jenis pekerjaan harus sama persis di Rekap, Segmen, "
+                        + "Pengecualian (Berlaku untuk jenis), dan Pengaturan Volume, "
+                        + "karena rumus mencocokkan nama. Pilihan Sisi/Jenis/tinggi "
+                        + "plester-acian (H saja / H + t / Manual) tersedia sebagai "
+                        + "daftar turun di sel kuningnya.",
+                "13. Cetak: tiap sheet sudah landscape, fit-to-page, judul berulang, "
                         + "dan nomor halaman di kaki. Simpan salinan sebelum mengedit besar.",
         };
         int r = 4;

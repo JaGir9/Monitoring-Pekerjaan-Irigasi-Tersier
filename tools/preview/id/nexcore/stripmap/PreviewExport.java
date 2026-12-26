@@ -31,6 +31,18 @@ public class PreviewExport {
         Canvas pngCanvas = new Canvas(pngImg, 1.0);
         ExportRenderer.drawPng(pngCanvas, p, label, true);
         ImageIO.write(pngCanvas.image(), "png", new File(outDir, "contoh-ekspor.png"));
+        // PNG Volume saja + Lengkap (v2.3).
+        for (int mode : new int[]{ExportPlan.PNG_VOLUME, ExportPlan.PNG_LENGKAP}) {
+            int[] size = ExportRenderer.pngSize(p, mode);
+            BufferedImage img = new BufferedImage(size[0], size[1],
+                    BufferedImage.TYPE_INT_ARGB);
+            Canvas c = new Canvas(img, 1.0);
+            ExportRenderer.drawPng(c, p, label, true, mode);
+            ImageIO.write(c.image(), "png", new File(outDir,
+                    mode == ExportPlan.PNG_VOLUME
+                            ? "contoh-ekspor-volume.png" : "contoh-ekspor-lengkap.png"));
+            System.out.println("PNG mode " + mode + ": " + size[0] + "x" + size[1]);
+        }
 
         int pages = ExportRenderer.pdfPageCount(p);
         List<byte[]> pageJpegs = new ArrayList<>();
@@ -142,7 +154,24 @@ public class PreviewExport {
         e2.start = 150; e2.end = 156; e2.reason = "Eksisting Lama";
         e2.typeIds.add(1L);
         p.exclusions.add(e2);
+        // Titik ukur volume contoh (v2.3), digabung rata-rata.
+        addPoint(p, "STA 0+025", 0.308, 0.313, 0.402, 0.407, 0.394, 0.20, 1.20, 0.60);
+        addPoint(p, "STA 0+125", 0.312, 0.310, 0.398, 0.405, 0.400, 0.20, 1.25, 0.62);
+        addPoint(p, "STA 0+225", 0.305, 0.315, 0.405, 0.410, 0.390, 0.21, 1.22, 0.61);
         return p;
+    }
+
+    private static void addPoint(Model.Project p, String name,
+                                 double a1, double a2, double b1, double b2,
+                                 double h, double t, Double capB1, Double capB2) {
+        Model.MeasurePoint pt = new Model.MeasurePoint();
+        pt.id = p.newId();
+        pt.name = name;
+        pt.date = "2026-01-01";
+        pt.a1 = a1; pt.a2 = a2; pt.b1 = b1; pt.b2 = b2;
+        pt.h = h; pt.t = t;
+        pt.capB1 = capB1; pt.capB2 = capB2;
+        p.points.add(pt);
     }
 
     private static void addSeg(Model.Project p, String side, long typeId,

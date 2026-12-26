@@ -27,6 +27,13 @@ public final class ExportPlan {
     public static final int KIND_ENTRY = 2;
     public static final int KIND_SECTION = 3;
     public static final int KIND_LINE = 4;
+    /** Baris teks polos terbungkus (detail volume), tanpa swatch. */
+    public static final int KIND_TEXT = 5;
+
+    // Pilihan gambar PNG ekspor (v2.3).
+    public static final int PNG_MONITORING = 0;
+    public static final int PNG_VOLUME = 1;
+    public static final int PNG_LENGKAP = 2;
 
     public static final class Block {
         public int kind;
@@ -365,28 +372,90 @@ public final class ExportPlan {
         return null;
     }
 
+    private static Block textBlock(int cardId, String text, float width, float scale) {
+        Block b = new Block();
+        b.kind = KIND_TEXT;
+        b.cardId = cardId;
+        b.lines = wrap(text, width - 28f * scale, TEXT_SIZE * scale);
+        b.height = b.lines.size() * LINE_H * scale + 7f * scale;
+        return b;
+    }
+
+    /**
+     * Blok detail Volume Terpasang (v2.3): daftar titik ukur + tanggal +
+     * dimensi, rata-rata, volume kiri/kanan/total, material, rumus,
+     * koefisien, sumber. Dipakai halaman PDF volume dan PNG
+     * Volume/Lengkap; pagination memecahnya bila titiknya banyak.
+     */
+    public static List<Block> volumeBlocks(Model.Project p, float width, float scale) {
+        List<Block> out = new ArrayList<>();
+        Volume.Result r = Volume.compute(p);
+        out.add(cardHeader(10, "Volume Terpasang",
+                r.hasPoints()
+                        ? r.pointCount + " titik ukur STA digabung rata-rata • "
+                                + "hanya volume terpasang, tanpa material masuk/sisa"
+                        : "Belum ada titik ukur STA • volume terpasang 0",
+                width, scale));
+        if (p.points != null && !p.points.isEmpty()) {
+            for (int i = 0; i < p.points.size(); i++)
+                out.add(textBlock(10, Volume.pointLine(p.points.get(i), i), width, scale));
+        }
+        for (String line : Volume.resultLines(p, r))
+            out.add(textBlock(10, line, width, scale));
+        for (String line : Volume.formulaLines())
+            out.add(textBlock(10, line, width, scale));
+        return out;
+    }
+
+    public static float volumeBlocksHeight(Model.Project p, float width, float scale) {
+        float h = 0;
+        for (Block b : volumeBlocks(p, width, scale)) h += b.height;
+        return h;
+    }
+
+    /** Halaman PDF detail volume (titik banyak lanjut halaman berikut). */
+    public static int pdfVolumePages(Model.Project p) {
+        return paginate(volumeBlocks(p, CONTENT_W, 1f)).size();
+    }
+
     /**
      * Jumlah halaman PDF total: 1 halaman strip map + halaman lanjutan
-     * penjelasan pengecualian (bila sangat banyak) + halaman rekap.
+     * penjelasan pengecualian (bila sangat banyak) + halaman rekap
+     * + halaman detail volume terpasang.
      */
     public static int pdfPageCount(Model.Project p) {
         return 1 + pdfExclusionContinuationPages(p)
-                + paginate(recapBlocks(p)).size();
+                + paginate(recapBlocks(p)).size()
+                + pdfVolumePages(p);
     }
 
     /** Ukuran PNG ekspor {lebar, tinggi}: strip map + legenda + ringkasan rekap. */
     public static int[] pngSize(Model.Project p) {
+        return pngSize(p, PNG_MONITORING);
+    }
+
+    /**
+     * Ukuran PNG per pilihan: Monitoring (strip map + rekap),
+     * Volume (kepala lokasi + detail volume), Lengkap (keduanya).
+     */
+    public static int[] pngSize(Model.Project p, int mode) {
         int width = 1800;
         float scale = 2.2f;
         float titleH = 108 + locationLines(p) * 34 + 34; // judul+lokasi+mode
+        float volumeH = volumeBlocksHeight(p, width - 72, scale) + 40;
+        if (mode == PNG_VOLUME) {
+            int height = (int) Math.ceil(titleH + volumeH + 70);
+            return new int[]{width, height};
+        }
         float mapH = 56 + Math.max(1, p.types.size() * 2) * 50;
         int legendEntries = p.types.size() + 3;
         float legendH = 24 * 1.7f * (1 + (legendEntries + 1) / 2) + 30;
         float recapH = 30;
         for (Block b : totalCardBlocks(p, width - 72, scale)) recapH += b.height;
         float exclH = exclusionBlocksHeight(p, width - 72, scale) + 26;
-        int height = (int) Math.ceil(titleH + mapH + legendH + exclH + recapH + 70);
-        return new int[]{width, height};
+        float height = titleH + mapH + legendH + exclH + recapH + 70;
+        if (mode == PNG_LENGKAP) height += volumeH + 30;
+        return new int[]{width, (int) Math.ceil(height)};
     }
 
     public static int locationLines(Model.Project p) {

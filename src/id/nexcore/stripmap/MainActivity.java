@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
     private final Logic.JobPickerState jobPicker = new Logic.JobPickerState();
     private float savedPxPerMeter = 3f;
     private StripMapView mapView;
-    private LinearLayout labelsColumn, legendBox, recapBox, segmentBox, sisaBox;
+    private LinearLayout labelsColumn, legendBox, recapBox, volumeBox, segmentBox, sisaBox;
     private TextView summaryText, warningText, zoomLabel;
     private String pendingExport; // png / pdf / xlsx / csv
 
@@ -447,6 +447,11 @@ public class MainActivity extends Activity {
         recapBox.setOrientation(LinearLayout.VERTICAL);
         content.addView(recapBox);
 
+        content.addView(tv("Volume Terpasang", 17, true, 0xFF1B3A24));
+        volumeBox = new LinearLayout(this);
+        volumeBox.setOrientation(LinearLayout.VERTICAL);
+        content.addView(volumeBox);
+
         content.addView(tv("Daftar Segmen Pekerjaan", 17, true, 0xFF1B3A24));
         segmentBox = new LinearLayout(this);
         segmentBox.setOrientation(LinearLayout.VERTICAL);
@@ -790,6 +795,7 @@ public class MainActivity extends Activity {
         refreshLabels();
         refreshLegend();
         refreshRecap();
+        refreshVolume();
         refreshSegments();
         refreshSisa();
     }
@@ -955,6 +961,251 @@ public class MainActivity extends Activity {
             }
             recapBox.addView(box);
         }
+    }
+
+    // ---------- Volume terpasang (v2.3) ----------
+    private void refreshVolume() {
+        if (volumeBox == null) return;
+        volumeBox.removeAllViews();
+        Volume.Result r = Volume.compute(project);
+        LinearLayout box = card();
+        box.addView(tv("Volume Terpasang — Titik Ukur STA", 15, true, 0xFF1B3A24));
+        if (!r.hasPoints()) {
+            box.addView(tv("Belum ada titik ukur STA di pekerjaan ini. "
+                    + "Volume terpasang masih 0. Tambahkan titik ukur "
+                    + "(a1, a2, b1, b2, H, t) untuk mulai menghitung; "
+                    + "titik berikutnya digabung dan dirata-rata dengan "
+                    + "titik lama, bisa dilanjutkan kapan pun.",
+                    13, false, 0xFF546E5A));
+        } else {
+            box.addView(tv(r.pointCount + " titik ukur digabung rata-rata. "
+                    + "Ketuk titik untuk edit.", 12, false, 0xFF546E5A));
+            for (int i = 0; i < project.points.size(); i++) {
+                Model.MeasurePoint pt = project.points.get(i);
+                LinearLayout pointCard = card();
+                TextView pointText = tv(Volume.pointLine(pt, i),
+                        13, false, 0xFF263238);
+                pointText.setOnClickListener(v -> showPointDialog(pt));
+                pointCard.addView(pointText);
+                addButtonGrid(pointCard,
+                        btn("Edit", v -> showPointDialog(pt)),
+                        btn("Hapus", v -> confirmDelete(
+                                "Hapus titik ukur ini? Rata-rata dan volume "
+                                        + "akan dihitung ulang dari titik yang tersisa.",
+                                () -> {
+                                    project.points.remove(pt);
+                                    saveAndRefresh();
+                                })));
+                box.addView(pointCard);
+            }
+            StringBuilder sb = new StringBuilder();
+            for (String line : Volume.resultLines(project, r))
+                sb.append(line).append("\n");
+            box.addView(tv(sb.toString().trim(), 13, false, 0xFF263238));
+        }
+        StringBuilder rumus = new StringBuilder();
+        for (String line : Volume.formulaLines()) rumus.append(line).append("\n");
+        box.addView(tv(rumus.toString().trim(), 12, false, 0xFF546E5A));
+        addButtonGrid(box,
+                btn("+ Titik Ukur STA", v -> showPointDialog(null)),
+                btn("Pengaturan Volume", v -> showVolumeSettingsDialog()));
+        volumeBox.addView(box);
+    }
+
+    /** Form titik ukur: dialog tidak tertutup bila validasi gagal. */
+    private void showPointDialog(Model.MeasurePoint existing) {
+        LinearLayout box = formBox();
+        EditText name = input("Mis. STA 0+025",
+                existing != null ? existing.name : "", false);
+        String todayIso = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
+                .format(new java.util.Date());
+        EditText dateInput = input("Tanggal ukur, mis. 26-12-2026",
+                existing != null ? Logic.formatDateId(existing.date)
+                        : Logic.formatDateId(todayIso), false);
+        Button pickDate = btn("Pilih Tanggal", v -> {
+            String cur;
+            try { cur = Logic.parseDateId(dateInput.getText().toString()); }
+            catch (Exception e) { cur = todayIso; }
+            if (cur.isEmpty()) cur = todayIso;
+            String[] pp = cur.split("-");
+            new DatePickerDialog(this, (view, y, m, d) ->
+                    dateInput.setText(String.format(Locale.US, "%02d-%02d-%04d", d, m + 1, y)),
+                    Integer.parseInt(pp[0]), Integer.parseInt(pp[1]) - 1,
+                    Integer.parseInt(pp[2])).show();
+        });
+        EditText a1 = input("a1 lebar atas pasangan kiri (m), mis. 0,308",
+                existing != null ? Volume.dimText(existing.a1) : "", true);
+        EditText a2 = input("a2 lebar atas pasangan kanan (m), mis. 0,313",
+                existing != null ? Volume.dimText(existing.a2) : "", true);
+        EditText b1 = input("b1 lebar bawah pasangan kiri (m), mis. 0,402",
+                existing != null ? Volume.dimText(existing.b1) : "", true);
+        EditText b2 = input("b2 lebar bawah pasangan kanan (m), mis. 0,407",
+                existing != null ? Volume.dimText(existing.b2) : "", true);
+        EditText h = input("H tinggi dinding (m), mis. 0,394",
+                existing != null ? Volume.dimText(existing.h) : "", true);
+        EditText t = input("t (m), mis. 0,20",
+                existing != null ? Volume.dimText(existing.t) : "", true);
+        EditText capB1 = input("B1 lebar bukaan atas saluran (m, boleh kosong)",
+                existing != null ? Volume.dimText(existing.capB1) : "", true);
+        EditText capB2 = input("B2 lebar dasar saluran (m, boleh kosong)",
+                existing != null ? Volume.dimText(existing.capB2) : "", true);
+
+        box.addView(tv("Nama / STA titik (teks bebas)", 13, true, 0xFF37474F));
+        box.addView(name);
+        box.addView(tv("Tanggal ukur", 13, true, 0xFF37474F));
+        box.addView(dateInput);
+        box.addView(pickDate);
+        box.addView(tv("Dimensi penampang (meter, koma desimal). "
+                + "a = lebar atas pasangan (dipakai plester/acian), "
+                + "b = lebar bawah pasangan, 1 = kiri, 2 = kanan.", 12, false, 0xFF546E5A));
+        box.addView(tv("a1 — lebar atas pasangan kiri", 13, true, 0xFF37474F)); box.addView(a1);
+        box.addView(tv("a2 — lebar atas pasangan kanan", 13, true, 0xFF37474F)); box.addView(a2);
+        box.addView(tv("b1 — lebar bawah pasangan kiri", 13, true, 0xFF37474F)); box.addView(b1);
+        box.addView(tv("b2 — lebar bawah pasangan kanan", 13, true, 0xFF37474F)); box.addView(b2);
+        box.addView(tv("H — tinggi dinding", 13, true, 0xFF37474F)); box.addView(h);
+        box.addView(tv("t", 13, true, 0xFF37474F)); box.addView(t);
+        box.addView(tv("B1/B2 — dimensi saluran tercatat saja (boleh kosong). "
+                + "Tidak dipakai hitungan volume, plesteran, acian, maupun material.",
+                12, false, 0xFF546E5A));
+        box.addView(tv("B1 — lebar bukaan atas saluran (opsional)", 13, true, 0xFF37474F));
+        box.addView(capB1);
+        box.addView(tv("B2 — lebar dasar saluran (opsional)", 13, true, 0xFF37474F));
+        box.addView(capB2);
+
+        showForm(new AlertDialog.Builder(this)
+                .setTitle(existing == null ? "Tambah Titik Ukur STA" : "Edit Titik Ukur STA")
+                .setView(scrollOf(box))
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Simpan", null), () -> {
+                    try {
+                        String dateIso = Logic.parseDateId(dateInput.getText().toString());
+                        double va1 = Volume.parseDimension(a1.getText().toString(), "a1", false);
+                        double va2 = Volume.parseDimension(a2.getText().toString(), "a2", false);
+                        double vb1 = Volume.parseDimension(b1.getText().toString(), "b1", false);
+                        double vb2 = Volume.parseDimension(b2.getText().toString(), "b2", false);
+                        double vh = Volume.parseDimension(h.getText().toString(), "H", false);
+                        double vt = Volume.parseDimension(t.getText().toString(), "t", false);
+                        Double vcap1 = Volume.parseDimension(capB1.getText().toString(), "B1", true);
+                        Double vcap2 = Volume.parseDimension(capB2.getText().toString(), "B2", true);
+                        Model.MeasurePoint pt = existing != null
+                                ? existing : new Model.MeasurePoint();
+                        if (existing == null) pt.id = project.newId();
+                        pt.name = name.getText().toString().trim();
+                        pt.date = dateIso;
+                        pt.a1 = va1; pt.a2 = va2; pt.b1 = vb1; pt.b2 = vb2;
+                        pt.h = vh; pt.t = vt;
+                        pt.capB1 = vcap1; pt.capB2 = vcap2;
+                        if (existing == null) project.points.add(pt);
+                        saveAndRefresh();
+                        return true;
+                    } catch (IllegalArgumentException e) {
+                        toast(e.getMessage());
+                        return false;
+                    }
+                });
+    }
+
+    /** Pengaturan tinggi plester/acian + override panjang manual per sisi. */
+    private void showVolumeSettingsDialog() {
+        Model.VolumeSettings vs = project.volume;
+        Volume.Result r = Volume.compute(project);
+        LinearLayout box = formBox();
+        List<String> modes = java.util.Arrays.asList("H saja", "H + t", "Manual");
+        Spinner plesterMode = spinner(modes, heightModeIndex(vs.plesterHeightMode));
+        Spinner acianMode = spinner(modes, heightModeIndex(vs.acianHeightMode));
+        EditText plesterManual = input("Tinggi manual plesteran (m), mis. 0,50",
+                vs.plesterManualHeight > 0 ? Volume.dimText(vs.plesterManualHeight) : "", true);
+        EditText acianManual = input("Tinggi manual acian (m), mis. 0,50",
+                vs.acianManualHeight > 0 ? Volume.dimText(vs.acianManualHeight) : "", true);
+        EditText pasL = overrideInput(vs.pasanganLeftOverride);
+        EditText pasR = overrideInput(vs.pasanganRightOverride);
+        EditText plesL = overrideInput(vs.plesterLeftOverride);
+        EditText plesR = overrideInput(vs.plesterRightOverride);
+        EditText acL = overrideInput(vs.acianLeftOverride);
+        EditText acR = overrideInput(vs.acianRightOverride);
+
+        box.addView(tv("Tinggi plesteran (dalam + atas)", 13, true, 0xFF37474F));
+        box.addView(plesterMode);
+        box.addView(tv("Tinggi manual plesteran (hanya bila Manual)", 13, true, 0xFF37474F));
+        box.addView(plesterManual);
+        box.addView(tv("Tinggi acian (dalam + atas)", 13, true, 0xFF37474F));
+        box.addView(acianMode);
+        box.addView(tv("Tinggi manual acian (hanya bila Manual)", 13, true, 0xFF37474F));
+        box.addView(acianManual);
+        box.addView(tv("Panjang manual per sisi (m). Kosong = otomatis dari segmen. "
+                + "Angka otomatis saat ini ditampilkan di label.", 12, false, 0xFF546E5A));
+        box.addView(tv("Pasangan Batu kiri — otomatis " + Volume.fmt(r.pasanganLenLeftAuto) + " m",
+                13, true, 0xFF37474F)); box.addView(pasL);
+        box.addView(tv("Pasangan Batu kanan — otomatis " + Volume.fmt(r.pasanganLenRightAuto) + " m",
+                13, true, 0xFF37474F)); box.addView(pasR);
+        box.addView(tv("Plesteran kiri — otomatis " + Volume.fmt(r.plesterLenLeftAuto) + " m",
+                13, true, 0xFF37474F)); box.addView(plesL);
+        box.addView(tv("Plesteran kanan — otomatis " + Volume.fmt(r.plesterLenRightAuto) + " m",
+                13, true, 0xFF37474F)); box.addView(plesR);
+        box.addView(tv("Acian kiri — otomatis " + Volume.fmt(r.acianLenLeftAuto) + " m",
+                13, true, 0xFF37474F)); box.addView(acL);
+        box.addView(tv("Acian kanan — otomatis " + Volume.fmt(r.acianLenRightAuto) + " m",
+                13, true, 0xFF37474F)); box.addView(acR);
+
+        showForm(new AlertDialog.Builder(this)
+                .setTitle("Pengaturan Volume")
+                .setView(scrollOf(box))
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Simpan", null), () -> {
+                    try {
+                        String pm = heightModeKey(plesterMode.getSelectedItemPosition());
+                        String am = heightModeKey(acianMode.getSelectedItemPosition());
+                        double pmh = parseManualHeight(plesterManual, pm, "Tinggi manual plesteran");
+                        double amh = parseManualHeight(acianManual, am, "Tinggi manual acian");
+                        Double vPasL = Volume.parseOverrideLength(pasL.getText().toString(), "Panjang Pasangan Batu kiri");
+                        Double vPasR = Volume.parseOverrideLength(pasR.getText().toString(), "Panjang Pasangan Batu kanan");
+                        Double vPlesL = Volume.parseOverrideLength(plesL.getText().toString(), "Panjang Plesteran kiri");
+                        Double vPlesR = Volume.parseOverrideLength(plesR.getText().toString(), "Panjang Plesteran kanan");
+                        Double vAcL = Volume.parseOverrideLength(acL.getText().toString(), "Panjang Acian kiri");
+                        Double vAcR = Volume.parseOverrideLength(acR.getText().toString(), "Panjang Acian kanan");
+                        vs.plesterHeightMode = pm;
+                        vs.acianHeightMode = am;
+                        vs.plesterManualHeight = pmh;
+                        vs.acianManualHeight = amh;
+                        vs.pasanganLeftOverride = vPasL;
+                        vs.pasanganRightOverride = vPasR;
+                        vs.plesterLeftOverride = vPlesL;
+                        vs.plesterRightOverride = vPlesR;
+                        vs.acianLeftOverride = vAcL;
+                        vs.acianRightOverride = vAcR;
+                        saveAndRefresh();
+                        return true;
+                    } catch (IllegalArgumentException e) {
+                        toast(e.getMessage());
+                        return false;
+                    }
+                });
+    }
+
+    private EditText overrideInput(Double value) {
+        return input("Kosong = otomatis", value == null ? "" : Volume.dimText(value), true);
+    }
+
+    private int heightModeIndex(String mode) {
+        if (Model.VolumeSettings.HEIGHT_HT.equals(mode)) return 1;
+        if (Model.VolumeSettings.HEIGHT_MANUAL.equals(mode)) return 2;
+        return 0;
+    }
+
+    private String heightModeKey(int index) {
+        if (index == 1) return Model.VolumeSettings.HEIGHT_HT;
+        if (index == 2) return Model.VolumeSettings.HEIGHT_MANUAL;
+        return Model.VolumeSettings.HEIGHT_H;
+    }
+
+    private double parseManualHeight(EditText field, String mode, String label) {
+        String raw = field.getText().toString().trim();
+        if (raw.isEmpty()) {
+            if (Model.VolumeSettings.HEIGHT_MANUAL.equals(mode))
+                throw new IllegalArgumentException(label + " belum diisi (meter, mis. 0,50)");
+            return 0;
+        }
+        return Volume.parseDimension(raw, label, false);
     }
 
     private void refreshSegments() {
@@ -2056,14 +2307,16 @@ public class MainActivity extends Activity {
                         + "Kosongkan segmennya saja, atau kosongkan semua isi pekerjaan ini?")
                 .setNegativeButton("Batal", null)
                 .setNeutralButton("Kosongkan Ini", (d, w) -> confirmAction(
-                        "Kosongkan semua segmen dan pengecualian di "
+                        "Kosongkan semua segmen, pengecualian, dan titik ukur volume di "
                                 + workspace.activeEntry().label + "?",
                         () -> {
-                            // Hanya segmen/pengecualian/tanda yang dikosongkan;
+                            // Segmen/pengecualian/tanda + titik ukur dan
+                            // pengaturan/override volume dikosongkan;
                             // lokasi, CPCL, jenis, dan warna dipertahankan.
                             project.segments.clear();
                             project.exclusions.clear();
                             project.markedGaps.clear();
+                            project.resetVolume();
                             saveAndRefresh();
                         }))
                 .setPositiveButton("Kosongkan Semua", (d, w) -> confirmAction(
@@ -2160,6 +2413,7 @@ public class MainActivity extends Activity {
             for (String line : Model.numberedExclusionLines(project))
                 sb.append(line).append("\n");
         }
+        sb.append("\n").append(Volume.detailText(project));
         sb.append("\nLegenda warna:\n");
         for (Model.WorkType t : project.types)
             sb.append("- ").append(t.name).append(" ").append(Logic.toHexColor(t.color)).append("\n");
@@ -2266,6 +2520,38 @@ public class MainActivity extends Activity {
                 }
             }
         }
+        // Volume terpasang (v2.3): titik, rata-rata, hasil, material, rumus.
+        Volume.Result vr = Volume.compute(project);
+        sb.append("\nVOLUME TERPASANG\n");
+        sb.append("TITIK UKUR STA\n");
+        sb.append("No;Nama / STA titik;Tanggal;a1 lebar atas pasangan kiri (m);"
+                + "a2 lebar atas pasangan kanan (m);b1 lebar bawah pasangan kiri (m);"
+                + "b2 lebar bawah pasangan kanan (m);H (m);t (m);"
+                + "B1 lebar bukaan atas saluran tercatat (m);"
+                + "B2 lebar dasar saluran tercatat (m)\n");
+        for (int i = 0; i < project.points.size(); i++) {
+            Model.MeasurePoint pt = project.points.get(i);
+            sb.append(i + 1).append(";")
+                    .append(csvCell(pt.name)).append(";")
+                    .append(pt.date == null || pt.date.isEmpty()
+                            ? "" : Logic.formatDateId(pt.date)).append(";")
+                    .append(trimNumber(pt.a1)).append(";")
+                    .append(trimNumber(pt.a2)).append(";")
+                    .append(trimNumber(pt.b1)).append(";")
+                    .append(trimNumber(pt.b2)).append(";")
+                    .append(trimNumber(pt.h)).append(";")
+                    .append(trimNumber(pt.t)).append(";")
+                    .append(pt.capB1 == null ? "" : trimNumber(pt.capB1)).append(";")
+                    .append(pt.capB2 == null ? "" : trimNumber(pt.capB2)).append("\n");
+        }
+        if (project.points.isEmpty())
+            sb.append("Belum ada titik ukur STA; volume terpasang 0.\n");
+        sb.append("RINGKASAN VOLUME\n");
+        for (String line : Volume.resultLines(project, vr))
+            sb.append(csvCell(line)).append("\n");
+        sb.append("RUMUS;KOEFISIEN;SUMBER\n");
+        for (String line : Volume.formulaLines())
+            sb.append(csvCell(line)).append("\n");
         return sb.toString();
     }
 
@@ -2280,32 +2566,52 @@ public class MainActivity extends Activity {
 
     // ---------- Ekspor ----------
     private void showExportDialog() {
-        String[] items = {"Gambar PNG (strip map + legenda + penjelasan pengecualian + ringkasan rekap)",
-                "PDF (strip map + rekap visual)",
+        String[] items = {"Gambar PNG (Monitoring / Volume / Lengkap)",
+                "PDF (strip map + rekap visual + volume terpasang)",
                 "Excel (.xlsx) berumus — detail, bisa diedit & dilanjut manual",
-                "CSV (segmen + rekap, tanpa rumus)"};
+                "CSV (segmen + rekap + volume, tanpa rumus)"};
         showResponsive(new AlertDialog.Builder(this)
                 .setTitle("Ekspor")
                 .setItems(items, (d, which) -> {
-                    pendingExport = which == 0 ? "png" : which == 1 ? "pdf"
-                            : which == 2 ? "xlsx" : "csv";
-                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-                    intent.addCategory(Intent.CATEGORY_OPENABLE);
-                    intent.setType(which == 0 ? "image/png"
-                            : which == 1 ? "application/pdf"
-                            : which == 2 ? "application/vnd.openxmlformats-officedocument"
-                                    + ".spreadsheetml.sheet"
-                            : "text/csv");
-                    intent.putExtra(Intent.EXTRA_TITLE, exportFileName(pendingExport));
-                    try {
-                        startActivityForResult(intent, REQ_EXPORT);
-                    } catch (Exception e) {
-                        toast("Pemilih file tidak tersedia: " + e.getMessage());
-                    }
+                    if (which == 0) showPngChoiceDialog();
+                    else startExport(which == 1 ? "pdf" : which == 2 ? "xlsx" : "csv");
                 }));
     }
 
+    /** Pilihan isi gambar PNG (v2.3). */
+    private void showPngChoiceDialog() {
+        String[] items = {
+                "Monitoring — strip map + legenda + pengecualian + ringkasan rekap",
+                "Volume — detail volume terpasang saja",
+                "Lengkap — monitoring + volume terpasang"};
+        showResponsive(new AlertDialog.Builder(this)
+                .setTitle("Gambar PNG")
+                .setItems(items, (d, which) -> startExport(
+                        which == 0 ? "png" : which == 1 ? "png-volume" : "png-lengkap")));
+    }
+
+    private void startExport(String kind) {
+        pendingExport = kind;
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType(kind.startsWith("png") ? "image/png"
+                : kind.equals("pdf") ? "application/pdf"
+                : kind.equals("xlsx") ? "application/vnd.openxmlformats-officedocument"
+                        + ".spreadsheetml.sheet"
+                : "text/csv");
+        intent.putExtra(Intent.EXTRA_TITLE, exportFileName(pendingExport));
+        try {
+            startActivityForResult(intent, REQ_EXPORT);
+        } catch (Exception e) {
+            toast("Pemilih file tidak tersedia: " + e.getMessage());
+        }
+    }
+
     private String exportFileName(String kind) {
+        if (kind.equals("png-volume"))
+            return workspace.exportBaseName() + "-Volume.png";
+        if (kind.equals("png-lengkap"))
+            return workspace.exportBaseName() + "-Lengkap.png";
         return workspace.exportBaseName() + "." + kind;
     }
 
@@ -2318,8 +2624,11 @@ public class MainActivity extends Activity {
             // Render dulu ke memori: file tujuan lama tidak terpotong
             // bila render gagal di tengah.
             java.io.ByteArrayOutputStream mem = new java.io.ByteArrayOutputStream();
-            if (pendingExport.equals("png")) {
-                Bitmap bmp = renderBitmap();
+            if (pendingExport.startsWith("png")) {
+                Bitmap bmp = renderBitmap(pendingExport.equals("png-volume")
+                        ? ExportPlan.PNG_VOLUME
+                        : pendingExport.equals("png-lengkap")
+                                ? ExportPlan.PNG_LENGKAP : ExportPlan.PNG_MONITORING);
                 if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, mem))
                     throw new IllegalStateException("Gagal membuat PNG");
                 bmp.recycle();
@@ -2355,11 +2664,12 @@ public class MainActivity extends Activity {
         c.drawText(text, x, y, paint);
     }
 
-    private Bitmap renderBitmap() {
-        int[] size = ExportRenderer.pngSize(project);
+    private Bitmap renderBitmap(int pngMode) {
+        int[] size = ExportRenderer.pngSize(project, pngMode);
         Bitmap bmp = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
-        ExportRenderer.drawPng(c, project, workspace.activeEntry().label, viewCumulative);
+        ExportRenderer.drawPng(c, project, workspace.activeEntry().label,
+                viewCumulative, pngMode);
         return bmp;
     }
 

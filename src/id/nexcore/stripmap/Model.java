@@ -142,6 +142,46 @@ public final class Model {
         public double start, end;
     }
 
+    /**
+     * Titik ukur STA untuk hitungan volume terpasang (v2.3).
+     * Dimensi penampang dalam meter:
+     * a1/a2 = lebar atas pasangan kiri/kanan, b1/b2 = lebar bawah
+     * pasangan kiri/kanan, H = tinggi dinding, t = tebal/tinggi
+     * tambahan di atas H. B1 = lebar bukaan atas saluran dan
+     * B2 = lebar dasar saluran: dimensi tercatat opsional saja,
+     * tersimpan/dirata-rata/ditampilkan, TIDAK dipakai hitungan
+     * volume, plesteran, acian, maupun material.
+     * Semua titik digabung: rata-rata tiap dimensi dari semua titik.
+     */
+    public static class MeasurePoint {
+        public long id;
+        /** Nama / STA titik, teks bebas mis. "STA 0+025". */
+        public String name = "";
+        /** Tanggal ukur ISO yyyy-MM-dd. */
+        public String date = "";
+        public double a1, a2, b1, b2, h, t;
+        /** B1 bukaan atas / B2 dasar saluran, tercatat saja; null = kosong. */
+        public Double capB1, capB2;
+    }
+
+    /**
+     * Pengaturan volume terpasang per pekerjaan (v2.3): pilihan tinggi
+     * plesteran/acian (H saja / H+t / Manual) dan override panjang
+     * manual per sisi (null = otomatis dari segmen).
+     */
+    public static class VolumeSettings {
+        public static final String HEIGHT_H = "H";
+        public static final String HEIGHT_HT = "HT";
+        public static final String HEIGHT_MANUAL = "MANUAL";
+        public String plesterHeightMode = HEIGHT_H;
+        public String acianHeightMode = HEIGHT_H;
+        public double plesterManualHeight = 0;
+        public double acianManualHeight = 0;
+        public Double pasanganLeftOverride, pasanganRightOverride;
+        public Double plesterLeftOverride, plesterRightOverride;
+        public Double acianLeftOverride, acianRightOverride;
+    }
+
     public static class Project {
         /** Nama pekerjaan, mis. "Rehabilitasi Jaringan Tersier". */
         public String name = "";
@@ -158,12 +198,22 @@ public final class Model {
         public List<Segment> segments = new ArrayList<>();
         public List<Exclusion> exclusions = new ArrayList<>();
         public List<MarkedGap> markedGaps = new ArrayList<>();
+        /** Titik ukur STA volume terpasang (v2.3); data lama kosong. */
+        public List<MeasurePoint> points = new ArrayList<>();
+        /** Pengaturan volume terpasang (v2.3); data lama default. */
+        public VolumeSettings volume = new VolumeSettings();
         public int colorUnfinished = COLOR_UNFINISHED;
         public int colorExclusion = COLOR_EXCLUSION;
         public int colorUnfilled = COLOR_UNFILLED;
         public long nextId = 100;
 
         public long newId() { return nextId++; }
+
+        /** Reset volume: kosongkan titik ukur + pengaturan/override. */
+        public void resetVolume() {
+            points.clear();
+            volume = new VolumeSettings();
+        }
 
         /** CPCL efektif: isian CPCL, atau panjang STA lama bila CPCL kosong. */
         public double effectiveCpcl() {

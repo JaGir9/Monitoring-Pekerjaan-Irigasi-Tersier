@@ -8,8 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION_CODE=13
-VERSION_NAME=2.2
+VERSION_CODE=14
+VERSION_NAME=2.3
 
 export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/.tools/jdk}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/workspace/.tools/android-sdk}"
@@ -32,6 +32,7 @@ echo "== tes logika JVM =="
   src/id/nexcore/stripmap/Workspace.java \
   src/id/nexcore/stripmap/XlsxExport.java \
   src/id/nexcore/stripmap/ExportPlan.java \
+  src/id/nexcore/stripmap/Volume.java \
   test/id/nexcore/stripmap/LogicTest.java
 "$JAVA_HOME/bin/java" -cp "$BUILD/test-classes" id.nexcore.stripmap.LogicTest
 

@@ -744,8 +744,9 @@ public class LogicTest {
         } catch (Exception e) {
             check("xlsx terbuat tanpa exception (" + e + ")", false);
         }
-        check("xlsx punya 7 sheet lengkap",
-                xlsxParts.containsKey("xl/worksheets/sheet7.xml")
+        check("xlsx punya 8 sheet lengkap termasuk Volume",
+                xlsxParts.containsKey("xl/worksheets/sheet8.xml")
+                        && xlsxAll.contains("Volume")
                         && xlsxAll.contains("Lokasi") && xlsxAll.contains("Segmen")
                         && xlsxAll.contains("Pengecualian") && xlsxAll.contains("Rekap")
                         && xlsxAll.contains("Sisa &amp; Celah")
@@ -801,8 +802,9 @@ public class LogicTest {
                     fits = false;
         check("pagination PDF rekap tidak meluber (" + pages.size() + " halaman rekap)",
                 fits && pages.size() >= 1);
-        check("PDF total = 1 halaman strip map + halaman rekap",
-                ExportPlan.pdfPageCount(contoh17) == 1 + pages.size());
+        check("PDF total = strip map + rekap + halaman volume",
+                ExportPlan.pdfPageCount(contoh17)
+                        == 1 + pages.size() + ExportPlan.pdfVolumePages(contoh17));
         int[] png = ExportPlan.pngSize(contoh17);
         check("PNG ekspor 1800 lebar dan cukup tinggi untuk ringkasan rekap",
                 png[0] == 1800 && png[1] > 900 && png[1] < 2600);
@@ -954,7 +956,8 @@ public class LogicTest {
                         && ExportPlan.pdfExclusionContinuationPages(duaBelas) == 1
                         && ExportPlan.pdfPageCount(duaBelas)
                                 == 1 + 1 + ExportPlan.paginate(
-                                        ExportPlan.recapBlocks(duaBelas)).size());
+                                        ExportPlan.recapBlocks(duaBelas)).size()
+                                        + ExportPlan.pdfVolumePages(duaBelas));
         Model.Project tujuhPuluh = Model.emptyProject();
         for (int i = 0; i < 70; i++)
             tujuhPuluh.exclusions.add(buatExcl(tujuhPuluh, Logic.SIDE_LEFT,
@@ -1023,6 +1026,338 @@ public class LogicTest {
                 xlsxJudul.contains("Rehabilitasi Jaringan Irigasi Tersier")
                         && !xlsxJudul.contains("Contoh CPCL 100"));
 
+        // ---------- Volume terpasang (v2.3) ----------
+        // Rata-rata gabungan: tambah 5 titik, lalu 3, lalu 4 (total 12).
+        Model.Project volGabung = proyekVolume();
+        for (int i = 1; i <= 5; i++)
+            volGabung.points.add(buatTitik(volGabung, "STA 0+0" + i + "0",
+                    0.1 * i, 0.30, 0.40, 0.40, 0.40, 0.20));
+        check("v2.3 rata-rata 5 titik pertama a1 = 0,30",
+                close(Volume.compute(volGabung).avgA1, 0.30));
+        for (int i = 6; i <= 8; i++)
+            volGabung.points.add(buatTitik(volGabung, "STA 0+0" + i + "0",
+                    0.1 * i, 0.30, 0.40, 0.40, 0.40, 0.20));
+        check("v2.3 titik baru digabung lama 5+3 rata-rata a1 = 0,45",
+                close(Volume.compute(volGabung).avgA1, 0.45)
+                        && Volume.compute(volGabung).pointCount == 8);
+        for (int i = 9; i <= 12; i++)
+            volGabung.points.add(buatTitik(volGabung, "STA 0+" + i + "0",
+                    0.1 * i, 0.30, 0.40, 0.40, 0.40, 0.20));
+        check("v2.3 rata-rata gabungan 5+3+4=12 titik a1 = 0,65",
+                close(Volume.compute(volGabung).avgA1, 0.65)
+                        && Volume.compute(volGabung).pointCount == 12);
+        // Edit + hapus titik mengubah rata-rata.
+        volGabung.points.get(0).a1 = 1.30;
+        check("v2.3 edit titik mengubah rata-rata a1 jadi 0,75",
+                close(Volume.compute(volGabung).avgA1, 0.75));
+        volGabung.points.remove(0);
+        check("v2.3 hapus titik mengubah rata-rata a1 dari 11 titik",
+                close(Volume.compute(volGabung).avgA1, 7.7 / 11)
+                        && Volume.compute(volGabung).pointCount == 11);
+
+        // Volume pasangan kiri 59 m / kanan 30 m, dimensi contoh.
+        Model.Project volPas = proyekVolume();
+        volPas.points.add(buatTitik(volPas, "STA 0+025",
+                0.308, 0.313, 0.402, 0.407, 0.394, 0.20));
+        addSeg(volPas, Logic.SIDE_LEFT, 2, 0, 59);
+        addSeg(volPas, Logic.SIDE_RIGHT, 2, 0, 30);
+        Volume.Result rp = Volume.compute(volPas);
+        check("v2.3 panjang pasangan otomatis kiri 59 kanan 30",
+                close(rp.pasanganLenLeft, 59) && close(rp.pasanganLenRight, 30));
+        check("v2.3 volume pasangan kiri (0,308+0,402)/2x0,594x59 = 12,441 m3",
+                close(rp.pasanganLeft, 12.44133));
+        check("v2.3 volume pasangan kanan (0,313+0,407)/2x0,594x30 = 6,415 m3",
+                close(rp.pasanganRight, 6.4152));
+        check("v2.3 volume pasangan total kiri+kanan",
+                close(rp.pasanganTotal, 12.44133 + 6.4152));
+
+        // Panjang pasangan 75 vs plesteran 65: tiap jenis panjang sendiri.
+        Model.Project volBeda = proyekVolume();
+        volBeda.points.add(buatTitik(volBeda, "STA 0+010",
+                0.308, 0.313, 0.402, 0.407, 0.394, 0.20));
+        addSeg(volBeda, Logic.SIDE_LEFT, 2, 0, 75);
+        addSeg(volBeda, Logic.SIDE_LEFT, 3, 0, 65);
+        addSeg(volBeda, Logic.SIDE_LEFT, 4, 0, 65);
+        Volume.Result rb = Volume.compute(volBeda);
+        check("v2.3 panjang pasangan 75 vs plesteran 65 terpisah",
+                close(rb.pasanganLenLeft, 75) && close(rb.plesterLenLeft, 65)
+                        && close(rb.acianLenLeft, 65));
+        check("v2.3 plesteran tinggi H saja (H+a1)=(0,394+0,308)x65 = 45,63 m2",
+                close(rb.plesterLeft, 45.63) && close(rb.plesterHeight, 0.394)
+                        && close(rb.topLeft, 0.308) && close(rb.topRight, 0.313));
+        volBeda.volume.plesterHeightMode = Model.VolumeSettings.HEIGHT_HT;
+        check("v2.3 plesteran tinggi H+t (0,594+a1 0,308)x65 = 58,63 m2",
+                close(Volume.compute(volBeda).plesterLeft, 58.63));
+        volBeda.volume.plesterHeightMode = Model.VolumeSettings.HEIGHT_MANUAL;
+        volBeda.volume.plesterManualHeight = 0.50;
+        check("v2.3 plesteran tinggi manual 0,50 (0,50+a1 0,308)x65 = 52,52 m2",
+                close(Volume.compute(volBeda).plesterLeft, 52.52));
+        check("v2.3 acian tinggi terpisah tetap H saja (H+a1)x65 saat plester manual",
+                close(Volume.compute(volBeda).acianLeft, 45.63));
+        volBeda.volume.acianHeightMode = Model.VolumeSettings.HEIGHT_HT;
+        check("v2.3 acian tinggi H+t (0,594+a1)x65 terpisah dari plesteran manual",
+                close(Volume.compute(volBeda).acianLeft, 58.63)
+                        && close(Volume.compute(volBeda).plesterLeft, 52.52));
+
+        // Koefisien material terpakai.
+        Volume.Result rm = Volume.compute(volPas);
+        check("v2.3 material batu 1,200 m3 per m3 pasangan",
+                close(rm.batu, rm.pasanganTotal * 1.200));
+        check("v2.3 material semen pasangan 163 kg per m3",
+                close(rm.semenPasangan, rm.pasanganTotal * 163));
+        check("v2.3 material pasir pasangan 0,520 m3 per m3",
+                close(rm.pasirPasangan, rm.pasanganTotal * 0.520));
+        Model.Project volMat = proyekVolume();
+        volMat.points.add(buatTitik(volMat, "STA 0+010",
+                0.308, 0.313, 0.402, 0.407, 0.394, 0.20));
+        addSeg(volMat, Logic.SIDE_LEFT, 3, 0, 65);
+        addSeg(volMat, Logic.SIDE_LEFT, 4, 0, 65);
+        Volume.Result rmat = Volume.compute(volMat);
+        check("v2.3 material plesteran semen 7,776 kg + pasir 0,023 m3 per m2",
+                close(rmat.semenPlester, 45.63 * 7.776)
+                        && close(rmat.pasirPlester, 45.63 * 0.023));
+        check("v2.3 material acian semen 3,25 kg per m2",
+                close(rmat.semenAcian, 45.63 * 3.25));
+        check("v2.3 total semen kg dan zak 50 kg",
+                close(rmat.semenTotalKg,
+                        rmat.semenPasangan + rmat.semenPlester + rmat.semenAcian)
+                        && close(rmat.semenTotalZak, rmat.semenTotalKg / 50));
+        check("v2.3 teks volume memuat rumus koefisien dan sumber AHSP/SNI",
+                Volume.detailText(volMat).contains("7,776")
+                        && Volume.detailText(volMat).contains("AHSP Kementerian PUPR")
+                        && Volume.detailText(volMat).contains("SNI")
+                        && Volume.detailText(volMat).contains("Material terpakai"));
+
+        // Tanpa titik: volume 0, sopan, tidak error.
+        Model.Project volKosong = proyekVolume();
+        addSeg(volKosong, Logic.SIDE_LEFT, 2, 0, 100);
+        Volume.Result rk = Volume.compute(volKosong);
+        check("v2.3 tanpa titik volume dan material semua 0",
+                rk.pointCount == 0 && close(rk.pasanganTotal, 0)
+                        && close(rk.plesterTotal, 0) && close(rk.semenTotalKg, 0));
+        check("v2.3 tanpa titik teks sopan belum ada titik ukur",
+                Volume.detailText(volKosong).contains("Belum ada titik ukur STA"));
+
+        // B1 = bukaan atas saluran, B2 = dasar saluran: tercatat saja.
+        // Lebar atas plester/acian selalu a1 (kiri) / a2 (kanan).
+        Model.Project volB = proyekVolume();
+        Model.MeasurePoint bp1 = buatTitik(volB, "STA 0+010",
+                0.30, 0.32, 0.40, 0.42, 0.40, 0.20);
+        bp1.capB1 = 1.20; bp1.capB2 = 0.60;
+        volB.points.add(bp1);
+        Model.MeasurePoint bp2 = buatTitik(volB, "STA 0+020",
+                0.30, 0.32, 0.40, 0.42, 0.40, 0.20);
+        bp2.capB1 = 1.40; bp2.capB2 = 0.80;
+        volB.points.add(bp2);
+        addSeg(volB, Logic.SIDE_LEFT, 2, 0, 10);
+        addSeg(volB, Logic.SIDE_RIGHT, 2, 0, 10);
+        addSeg(volB, Logic.SIDE_LEFT, 3, 0, 65);
+        addSeg(volB, Logic.SIDE_RIGHT, 3, 0, 30);
+        addSeg(volB, Logic.SIDE_LEFT, 4, 0, 65);
+        addSeg(volB, Logic.SIDE_RIGHT, 4, 0, 30);
+        Volume.Result rbb = Volume.compute(volB);
+        check("v2.3 B1/B2 tercatat dirata-rata, lebar atas tetap a1/a2",
+                rbb.avgCapB1 != null && close(rbb.avgCapB1, 1.30)
+                        && rbb.avgCapB2 != null && close(rbb.avgCapB2, 0.70)
+                        && close(rbb.topLeft, 0.30) && close(rbb.topRight, 0.32));
+        check("v2.3 B1/B2 terisi luas plester/acian (H+a1/a2)xpanjang",
+                close(rbb.plesterLeft, (0.40 + 0.30) * 65)
+                        && close(rbb.plesterRight, (0.40 + 0.32) * 30)
+                        && close(rbb.acianLeft, (0.40 + 0.30) * 65)
+                        && close(rbb.acianRight, (0.40 + 0.32) * 30));
+        bp1.capB1 = null; bp1.capB2 = null;
+        bp2.capB1 = null; bp2.capB2 = null;
+        Volume.Result rTanpaB = Volume.compute(volB);
+        check("v2.3 B1/B2 terisi tidak mengubah plester/acian/pasangan/material",
+                close(rbb.plesterTotal, rTanpaB.plesterTotal)
+                        && close(rbb.acianTotal, rTanpaB.acianTotal)
+                        && close(rbb.pasanganTotal, rTanpaB.pasanganTotal)
+                        && close(rbb.semenTotalKg, rTanpaB.semenTotalKg)
+                        && close(rbb.pasirTotal, rTanpaB.pasirTotal)
+                        && close(rbb.batu, rTanpaB.batu));
+        bp1.capB1 = 1.20; bp1.capB2 = 0.60;
+        check("v2.3 teks rumus B1 bukaan atas B2 dasar tidak dipakai hitungan",
+                Volume.detailText(volB).contains("B1 = lebar bukaan atas saluran")
+                        && Volume.detailText(volB).contains("B2 = lebar dasar saluran")
+                        && Volume.detailText(volB).contains("tidak dipakai hitungan")
+                        && Volume.detailText(volB).contains("rata a1"));
+
+        // Pengecualian tercakup mengurangi panjang otomatis; override manual.
+        Model.Project volEx = proyekVolume();
+        volEx.points.add(buatTitik(volEx, "STA 0+010",
+                0.308, 0.313, 0.402, 0.407, 0.394, 0.20));
+        addSeg(volEx, Logic.SIDE_LEFT, 2, 0, 100);
+        volEx.exclusions.add(buatExcl(volEx, Logic.SIDE_LEFT, 40, 50,
+                "Eksisting Lama", 2));
+        check("v2.3 pengecualian pasangan mengurangi panjang otomatis 100-10=90",
+                close(Volume.compute(volEx).pasanganLenLeftAuto, 90));
+        volEx.volume.pasanganLeftOverride = 59.0;
+        check("v2.3 override panjang manual mengganti otomatis",
+                close(Volume.compute(volEx).pasanganLenLeft, 59)
+                        && close(Volume.compute(volEx).pasanganLenLeftAuto, 90));
+
+        // Jenis tahan rename (id) dan fallback nama bila id hilang.
+        Model.Project volRename = proyekVolume();
+        volRename.types.get(1).name = "Pasangan Dinding";
+        check("v2.3 jenis pasangan ketemu walau diganti nama (id 2)",
+                Volume.findType(volRename, 2, "Pasangan Batu") != null
+                        && Volume.findType(volRename, 2, "Pasangan Batu").id == 2);
+        volRename.types.remove(1);
+        volRename.types.add(new Model.WorkType(99, "Pasangan Batu", 0xFF000000));
+        check("v2.3 jenis pasangan fallback nama bila id 2 hilang",
+                Volume.findType(volRename, 2, "Pasangan Batu") != null
+                        && Volume.findType(volRename, 2, "Pasangan Batu").id == 99);
+
+        // Parsing dimensi.
+        check("v2.3 parse dimensi koma desimal 0,308",
+                close(Volume.parseDimension("0,308", "a1", false), 0.308));
+        check("v2.3 parse dimensi B kosong opsional jadi null",
+                Volume.parseDimension("", "B1", true) == null);
+        check("v2.3 dimensi wajib kosong ditolak",
+                throwsDim("", false));
+        check("v2.3 dimensi nol dan lebih dari 5 m ditolak",
+                throwsDim("0", false) && throwsDim("5,5", false)
+                        && throwsDim("abc", false));
+        check("v2.3 override kosong otomatis dan koma desimal diterima",
+                Volume.parseOverrideLength("", "Panjang") == null
+                        && close(Volume.parseOverrideLength("59,5", "Panjang"), 59.5));
+
+        // Migrasi JSON lama tanpa points/volume.
+        String jsonLama = "{\"version\":3,\"activeId\":1,\"nextEntryId\":2,"
+                + "\"projects\":[{\"id\":1,\"label\":\"Pekerjaan 1\",\"project\":{"
+                + "\"name\":\"Rehabilitasi Jaringan Irigasi Tersier\",\"cpcl\":200,"
+                + "\"staStart\":0,\"staEnd\":200,\"nextId\":120,"
+                + "\"types\":[{\"id\":2,\"name\":\"Pasangan Batu\",\"color\":-819200,"
+                + "\"defaultColor\":-819200}],"
+                + "\"segments\":[{\"id\":101,\"side\":\"LEFT\",\"typeId\":2,"
+                + "\"start\":0,\"end\":59,\"note\":\"\",\"date\":\"2026-01-01\"}],"
+                + "\"exclusions\":[],\"markedGaps\":[]}}]}";
+        Workspace wLama = Workspace.fromJson(jsonLama);
+        check("v2.3 migrasi JSON lama titik kosong pengaturan default data utuh",
+                wLama.activeProject().points.isEmpty()
+                        && wLama.activeProject().volume.plesterHeightMode
+                                .equals(Model.VolumeSettings.HEIGHT_H)
+                        && wLama.activeProject().segments.size() == 1
+                        && close(Volume.compute(wLama.activeProject()).pasanganTotal, 0));
+
+        // Roundtrip + duplikat menyalin titik/pengaturan, salinan mandiri.
+        Workspace wVol = Workspace.initial();
+        Model.Project pv = wVol.activeProject();
+        pv.cpcl = 200; pv.staStart = 0; pv.syncStaEndFromCpcl();
+        pv.points.add(buatTitik(pv, "STA 0+025",
+                0.308, 0.313, 0.402, 0.407, 0.394, 0.20));
+        pv.volume.plesterHeightMode = Model.VolumeSettings.HEIGHT_HT;
+        pv.volume.pasanganLeftOverride = 59.0;
+        Workspace wVol2 = Workspace.fromJson(wVol.toJson());
+        check("v2.3 roundtrip JSON titik dan pengaturan volume terbawa",
+                wVol2.activeProject().points.size() == 1
+                        && close(wVol2.activeProject().points.get(0).a1, 0.308)
+                        && wVol2.activeProject().volume.plesterHeightMode
+                                .equals(Model.VolumeSettings.HEIGHT_HT)
+                        && wVol2.activeProject().volume.pasanganLeftOverride != null
+                        && close(wVol2.activeProject().volume.pasanganLeftOverride, 59));
+        Workspace.Entry salinanVol = wVol.duplicate(wVol.entries.get(0).id);
+        salinanVol.project.points.get(0).a1 = 0.999;
+        salinanVol.project.volume.pasanganLeftOverride = 1.0;
+        check("v2.3 duplikat menyalin titik+pengaturan dan mandiri dari asli",
+                salinanVol.project.points.size() == 1
+                        && close(wVol.entries.get(0).project.points.get(0).a1, 0.308)
+                        && close(wVol.entries.get(0).project.volume.pasanganLeftOverride, 59));
+        check("v2.3 hapus pekerjaan menghapus titiknya bersamanya",
+                wVol.delete(salinanVol.id) && wVol.entries.size() == 1);
+        // Reset volume mengosongkan titik + override, lokasi/segmen tetap.
+        pv.resetVolume();
+        check("v2.3 reset volume titik dan override kosong",
+                pv.points.isEmpty() && pv.volume.pasanganLeftOverride == null
+                        && pv.volume.plesterHeightMode
+                                .equals(Model.VolumeSettings.HEIGHT_H));
+        check("v2.3 instalasi baru titik volume kosong/0",
+                Model.emptyProject().points.isEmpty()
+                        && close(Volume.compute(Model.emptyProject()).pasanganTotal, 0));
+
+        // PNG pilihan Monitoring/Volume/Lengkap + blok volume.
+        int[] pngMon = ExportPlan.pngSize(volPas, ExportPlan.PNG_MONITORING);
+        int[] pngVol = ExportPlan.pngSize(volPas, ExportPlan.PNG_VOLUME);
+        int[] pngLengkap = ExportPlan.pngSize(volPas, ExportPlan.PNG_LENGKAP);
+        check("v2.3 PNG Volume dan Lengkap lebih tinggi dari Monitoring",
+                pngVol[0] == 1800 && pngLengkap[1] > pngMon[1]
+                        && pngLengkap[1] > pngVol[1] && pngVol[1] > 700);
+        String blokVol = "";
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(volPas, ExportPlan.CONTENT_W, 1f))
+            blokVol += b.title + " " + String.join(" ", b.lines) + "\n";
+        check("v2.3 blok volume memuat titik rata-rata volume material rumus sumber",
+                blokVol.contains("Volume Terpasang") && blokVol.contains("STA 0+025")
+                        && blokVol.contains("Rata-rata dari 1 titik")
+                        && blokVol.contains("Material terpakai")
+                        && blokVol.contains("AHSP Kementerian PUPR"));
+        // PDF halaman volume, titik banyak lanjut halaman, tidak meluber.
+        Model.Project volBanyak = proyekVolume();
+        for (int i = 0; i < 60; i++)
+            volBanyak.points.add(buatTitik(volBanyak, "STA 0+" + (100 + i),
+                    0.308, 0.313, 0.402, 0.407, 0.394, 0.20));
+        java.util.List<java.util.List<ExportPlan.Placed>> volPages =
+                ExportPlan.paginate(ExportPlan.volumeBlocks(
+                        volBanyak, ExportPlan.CONTENT_W, 1f));
+        boolean volFits = true;
+        for (java.util.List<ExportPlan.Placed> page : volPages)
+            for (ExportPlan.Placed pl : page)
+                if (pl.y + pl.block.height > ExportPlan.recapContentHeight() + 0.01)
+                    volFits = false;
+        check("v2.3 PDF volume 60 titik lanjut halaman dan tidak meluber",
+                volPages.size() > 1 && volFits
+                        && ExportPlan.pdfVolumePages(volBanyak) == volPages.size());
+
+        // Excel sheet Volume berumus.
+        String xlsxVol = "";
+        try {
+            byte[] xb = XlsxExport.build(volPas, "Pekerjaan 1", true);
+            StringBuilder all = new StringBuilder();
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(xb))) {
+                java.util.zip.ZipEntry ze;
+                while ((ze = zin.getNextEntry()) != null)
+                    all.append(new String(zin.readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8)).append("\n");
+            }
+            xlsxVol = all.toString();
+        } catch (Exception e) {
+            check("v2.3 xlsx volume terbuat (" + e + ")", false);
+        }
+        check("v2.3 xlsx sheet Volume AVERAGE titik dan baris kosong siap isi",
+                xlsxVol.contains("VOLUME TERPASANG") && xlsxVol.contains("AVERAGE(D$")
+                        && xlsxVol.contains("Titik Ukur STA"));
+        check("v2.3 xlsx volume rumus panjang Rekap override dan volume pasangan",
+                xlsxVol.contains("INDEX(Rekap!") && xlsxVol.contains("MATCH($D$")
+                        && xlsxVol.contains("Override"));
+        check("v2.3 xlsx lebar atas selalu rata a1/a2 B1/B2 tercatat saja",
+                xlsxVol.contains("Selalu dari rata a1")
+                        && xlsxVol.contains("Selalu dari rata a2")
+                        && xlsxVol.contains("B1 bukaan atas")
+                        && !xlsxVol.contains("Dari rata B1")
+                        && !xlsxVol.contains("Dari rata B2"));
+        check("v2.3 xlsx semua sheet kuning input hijau rumus jangan ditimpa",
+                xlsxVol.contains("JANGAN DITIMPA")
+                        && xlsxVol.contains("tinggal isi menyesuaikan lapangan")
+                        && xlsxVol.contains("dataValidation"));
+        check("v2.3 xlsx dropdown tinggi plester-acian H H+t Manual berumus IF",
+                xlsxVol.contains("H saja,H + t,Manual")
+                        && xlsxVol.contains("H + t"));
+        check("v2.3 xlsx rekap CPCL dan m lari rumus dari Lokasi SUMIFS",
+                xlsxVol.contains("TEXT(Lokasi!$B$")
+                        && xlsxVol.contains("SUMIFS(Segmen!")
+                        && xlsxVol.contains("SUMPRODUCT"));
+        check("v2.3 xlsx nomor urut dan ringkasan segmen pengecualian berumus",
+                xlsxVol.contains("ROW()-")
+                        && xlsxVol.contains("Jumlah segmen terisi (rumus)")
+                        && xlsxVol.contains("Jumlah pengecualian terisi (rumus)"));
+        check("v2.3 xlsx sisa celah total SUMIF dan legenda nama dari Rekap",
+                xlsxVol.contains("SUMIF(A$4:A$")
+                        && xlsxVol.contains("Rekap!B7")
+                        && xlsxVol.contains("COUNTA(B$4:B$"));
+        check("v2.3 xlsx volume koefisien material dan sumber AHSP/SNI",
+                xlsxVol.contains("7.776") && xlsxVol.contains("AHSP Kementerian PUPR")
+                        && xlsxVol.contains("Material Terpakai"));
+
         System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
         if (failed > 0) System.exit(1);
     }
@@ -1080,6 +1415,34 @@ public class LogicTest {
         e.reason = reason;
         for (long t : typeIds) e.typeIds.add(t);
         return e;
+    }
+
+    private static Model.Project proyekVolume() {
+        Model.Project p = new Model.Project();
+        p.name = "Rehabilitasi Jaringan Irigasi Tersier";
+        p.cpcl = 200;
+        p.staStart = 0;
+        p.syncStaEndFromCpcl();
+        p.types = Model.defaultTypes();
+        return p;
+    }
+
+    private static Model.MeasurePoint buatTitik(Model.Project p, String name,
+                                                double a1, double a2,
+                                                double b1, double b2,
+                                                double h, double t) {
+        Model.MeasurePoint pt = new Model.MeasurePoint();
+        pt.id = p.newId();
+        pt.name = name;
+        pt.date = "2026-01-01";
+        pt.a1 = a1; pt.a2 = a2; pt.b1 = b1; pt.b2 = b2;
+        pt.h = h; pt.t = t;
+        return pt;
+    }
+
+    static boolean throwsDim(String s, boolean optional) {
+        try { Volume.parseDimension(s, "a1", optional); return false; }
+        catch (IllegalArgumentException e) { return true; }
     }
 
     static boolean throwsParse(String s) {
