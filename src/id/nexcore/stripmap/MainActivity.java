@@ -2709,7 +2709,7 @@ public class MainActivity extends Activity {
     // ---------- Ekspor ----------
     private void showExportDialog() {
         String[] items = {"Gambar PNG (Monitoring / Volume / Lengkap)",
-                "PDF (strip map + rekap visual + volume terpasang)",
+                "PDF (strip map + rekap + volume + detail per 5 m di akhir)",
                 "Excel (.xlsx) berumus — detail, bisa diedit & dilanjut manual",
                 "CSV (segmen + rekap + volume, tanpa rumus)"};
         showResponsive(new AlertDialog.Builder(this)

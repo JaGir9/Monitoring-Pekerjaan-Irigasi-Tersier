@@ -76,18 +76,23 @@ public final class ExportRenderer {
     /**
      * Gambar satu halaman PDF (0 = strip map, lalu halaman lanjutan
      * penjelasan pengecualian bila sangat banyak, berikutnya rekap,
-     * terakhir halaman detail volume terpasang).
+     * detail volume terpasang, dan paling akhir Detail Strip Map
+     * Per 5 m yang diperbesar per 50 m per halaman).
      */
     public static void drawPdfPage(Canvas c, Model.Project p, String label,
                                    boolean cumulative, int pageIndex) {
         c.drawColor(BG);
         int cont = ExportPlan.pdfExclusionContinuationPages(p);
         int recapPages = ExportPlan.paginate(ExportPlan.recapBlocks(p)).size();
+        int volumePages = ExportPlan.pdfVolumePages(p);
         if (pageIndex == 0) drawMapPage(c, p, label, cumulative);
         else if (pageIndex <= cont) drawExclusionContinuationPage(c, p, label, pageIndex - 1);
         else if (pageIndex <= cont + recapPages)
             drawRecapPage(c, p, label, pageIndex - cont);
-        else drawVolumePage(c, p, pageIndex - cont - recapPages - 1);
+        else if (pageIndex <= cont + recapPages + volumePages)
+            drawVolumePage(c, p, pageIndex - cont - recapPages - 1);
+        else drawDetailPage(c, p, cumulative,
+                pageIndex - cont - recapPages - volumePages - 1);
         footer(c, p, label, pageIndex + 1);
     }
 
@@ -218,6 +223,54 @@ public final class ExportRenderer {
             drawFitted(c, lines.get(i), cx + 34, cy + 2,
                     paint(INK, 10f, false), colW - 40);
         }
+    }
+
+    /**
+     * Halaman Detail Strip Map Per 5 m di paling akhir PDF (v2.8):
+     * strip map yang sama seperti halaman utama, diperbesar maksimum
+     * 50 m per halaman, penggaris STA tiap 5 m, label segmen lengkap
+     * STA potongan halaman + panjang, dan pita pengecualian cukup lebar
+     * untuk nama + STA + jarak di dalamnya.
+     */
+    private static void drawDetailPage(Canvas c, Model.Project p,
+                                       boolean cumulative, int detailIndex) {
+        java.util.List<double[]> ranges = ExportPlan.detailRanges(p);
+        if (detailIndex < 0 || detailIndex >= ranges.size()) return;
+        double start = ranges.get(detailIndex)[0];
+        double end = ranges.get(detailIndex)[1];
+        float x = ExportPlan.MARGIN, w = ExportPlan.CONTENT_W;
+        drawFitted(c, "Detail Strip Map Per 5 m — " + Model.exportTitle(p),
+                x, 52, paint(DARK_GREEN, 19f, true), w);
+        drawFitted(c, (p.locationShort().isEmpty() ? "" : p.locationShort() + " • ")
+                        + "CPCL " + Logic.formatMeters(p.effectiveCpcl())
+                        + " • " + Logic.formatNumberId(p.totalMLari()) + " m lari"
+                        + " • Detail STA " + Logic.formatSta(start)
+                        + " – " + Logic.formatSta(end)
+                        + " • Tampilan: " + (cumulative ? "Keseluruhan" : "Per Tanggal Update"),
+                x, 70, paint(GREY, 9.5f, false), w);
+        float cardY = 82;
+        float cardH = ExportPlan.PAGE_H - ExportPlan.FOOTER_H - cardY - 6;
+        card(c, x, cardY, w, cardH, 10);
+        int legendEntries = p.types.size() + 3;
+        float legendText = 10.5f;
+        float legendH = legendText * 1.7f * (1 + (legendEntries + 1) / 2);
+        float noteH = 18f;
+        float rulerH = 24f;
+        int rowCount = Math.max(1, StripMapView.rows(p).size());
+        float availMap = cardH - 24 - legendH - noteH - 10;
+        float rowH = Math.max(14f, Math.min(42f, (availMap - rulerH) / rowCount));
+        float labelW = 150f;
+        float plotW = w - 24 - labelW;
+        StripMapView.drawMapRange(c, p, x + 12, cardY + 12, labelW, plotW,
+                rulerH, rowH, 10.5f, null, cumulative,
+                Float.NEGATIVE_INFINITY, Float.POSITIVE_INFINITY,
+                start, end, ExportPlan.DETAIL_TICK_STEP, true);
+        float mapH = StripMapView.mapHeight(p, rulerH, rowH);
+        float legendY = cardY + 12 + mapH + 8;
+        StripMapView.drawLegend(c, p, x + 14, legendY, w - 28, legendText);
+        drawFitted(c, "Penggaris STA tiap 5 m. Label segmen adalah potongan pada halaman ini; "
+                        + "pengecualian tertulis nama, STA, dan jaraknya di dalam pita.",
+                x + 14, legendY + legendH + 14, paint(GREY, 9.5f, false), w - 28);
     }
 
     private static void drawRecapPage(Canvas c, Model.Project p, String label,

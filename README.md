@@ -117,10 +117,17 @@ sudah tersimpan.
     visual), Volume (detail volume terpasang saja), atau Lengkap
     (keduanya).
   - **PDF A4 landscape** — halaman strip map + legenda + penjelasan
-    pengecualian, halaman rekap berkartu, lalu halaman detail volume
+    pengecualian, halaman rekap berkartu, halaman detail volume
     terpasang (daftar titik + tanggal + dimensi, rata-rata, rumus,
-    koefisien + sumber, volume, material); daftar pengecualian/titik
-    yang sangat banyak lanjut ke halaman tersendiri.
+    koefisien + sumber, volume, material), lalu **Detail Strip Map
+    Per 5 m di paling akhir**: strip map yang sama diperbesar maksimum
+    50 m per halaman dengan penggaris STA tiap 5 m, label segmen
+    lengkap STA potongan halaman + panjang (tidak disingkat menjadi
+    total), dan pita pengecualian sempit seperti eksisting lama cukup
+    lebar untuk nama + STA + jarak di dalamnya. Untuk CPCL 200 m
+    detailnya 4 halaman (0+000–0+050, 0+050–0+100, 0+100–0+150,
+    0+150–0+200); daftar pengecualian/titik yang sangat banyak lanjut
+    ke halaman tersendiri.
   - **Excel (.xlsx) berumus menyeluruh** — 8 sheet (Lokasi, Segmen,
     Pengecualian, Rekap, Volume, Sisa & Celah, Legenda & Warna,
     Petunjuk). Di semua sheet **sel kuning tinggal isi** menyesuaikan

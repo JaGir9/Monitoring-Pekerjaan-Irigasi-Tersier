@@ -534,15 +534,21 @@ public final class Logic {
             withDate.add(Arrays.asList(formatSta(start) + " \u2013 " + formatSta(end),
                     "(" + formatMeters(Math.max(0, end - start)) + ")", date));
             LabelLayout dated = fitLabel(withDate, null, null,
-                    boxW, boxH, baseSize, baseSize * 0.6);
+                    boxW, boxH, baseSize, baseSize * 0.52);
             if (dated != null && dated.full) return dated;
         }
         full.add(Collections.singletonList(formatStaRange(start, end)));
         full.add(Arrays.asList(formatSta(start) + " \u2013 " + formatSta(end),
                 "(" + formatMeters(Math.max(0, end - start)) + ")"));
+        // Segmen pendek di halaman detail: STA tetap lengkap bertumpuk,
+        // tidak disingkat hanya menjadi jaraknya.
+        full.add(Arrays.asList(formatSta(start) + " \u2013", formatSta(end),
+                "(" + formatMeters(Math.max(0, end - start)) + ")"));
+        full.add(Arrays.asList(formatSta(start), "\u2013 " + formatSta(end),
+                "(" + formatMeters(Math.max(0, end - start)) + ")"));
         List<List<String>> partial = new ArrayList<>();
         partial.add(Collections.singletonList(formatMeters(Math.max(0, end - start))));
-        return fitLabel(full, partial, null, boxW, boxH, baseSize, baseSize * 0.6);
+        return fitLabel(full, partial, null, boxW, boxH, baseSize, baseSize * 0.52);
     }
 
     // ---------- Warna ----------

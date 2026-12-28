@@ -802,9 +802,10 @@ public class LogicTest {
                     fits = false;
         check("pagination PDF rekap tidak meluber (" + pages.size() + " halaman rekap)",
                 fits && pages.size() >= 1);
-        check("PDF total = strip map + rekap + halaman volume",
+        check("PDF total = strip map + rekap + volume + detail per 5 m",
                 ExportPlan.pdfPageCount(contoh17)
-                        == 1 + pages.size() + ExportPlan.pdfVolumePages(contoh17));
+                        == 1 + pages.size() + ExportPlan.pdfVolumePages(contoh17)
+                                + ExportPlan.pdfDetailPages(contoh17));
         int[] png = ExportPlan.pngSize(contoh17);
         check("PNG ekspor 1800 lebar dan cukup tinggi untuk ringkasan rekap",
                 png[0] == 1800 && png[1] > 900 && png[1] < 2600);
@@ -957,7 +958,8 @@ public class LogicTest {
                         && ExportPlan.pdfPageCount(duaBelas)
                                 == 1 + 1 + ExportPlan.paginate(
                                         ExportPlan.recapBlocks(duaBelas)).size()
-                                        + ExportPlan.pdfVolumePages(duaBelas));
+                                        + ExportPlan.pdfVolumePages(duaBelas)
+                                        + ExportPlan.pdfDetailPages(duaBelas));
         Model.Project tujuhPuluh = Model.emptyProject();
         for (int i = 0; i < 70; i++)
             tujuhPuluh.exclusions.add(buatExcl(tujuhPuluh, Logic.SIDE_LEFT,
@@ -1520,6 +1522,53 @@ public class LogicTest {
                 close(rRapi.pasanganTotal, rp.pasanganTotal)
                         && close(rRapi.pasirTotal, rp.pasirTotal)
                         && close(rRapi.semenTotalKg, rp.semenTotalKg));
+
+        // v2.8 Detail Strip Map Per 5 m di paling akhir PDF.
+        Model.Project balingbing28 = proyekVolume();
+        java.util.List<double[]> detail28 = ExportPlan.detailRanges(balingbing28);
+        check("v2.8 CPCL 200 detail 4 halaman per 50 m",
+                detail28.size() == 4
+                        && detail28.get(0)[0] == 0 && detail28.get(0)[1] == 50
+                        && detail28.get(1)[0] == 50 && detail28.get(1)[1] == 100
+                        && detail28.get(2)[0] == 100 && detail28.get(2)[1] == 150
+                        && detail28.get(3)[0] == 150 && detail28.get(3)[1] == 200
+                        && ExportPlan.DETAIL_PAGE_SPAN == 50
+                        && ExportPlan.DETAIL_TICK_STEP == 5);
+        Model.Project offset28 = proyekVolume();
+        offset28.staStart = 25; offset28.cpcl = 120; offset28.syncStaEndFromCpcl();
+        java.util.List<double[]> detailOffset = ExportPlan.detailRanges(offset28);
+        check("v2.8 detail mengikuti STA awal dan potongan terakhir boleh <50 m",
+                detailOffset.size() == 3
+                        && detailOffset.get(0)[0] == 25 && detailOffset.get(0)[1] == 75
+                        && detailOffset.get(2)[0] == 125 && detailOffset.get(2)[1] == 145);
+        check("v2.8 halaman detail ikut dihitung paling akhir PDF",
+                ExportPlan.pdfDetailPages(balingbing28) == 4
+                        && ExportPlan.pdfPageCount(balingbing28)
+                                == 1 + ExportPlan.pdfExclusionContinuationPages(balingbing28)
+                                        + ExportPlan.paginate(ExportPlan.recapBlocks(balingbing28)).size()
+                                        + ExportPlan.pdfVolumePages(balingbing28) + 4);
+        Logic.LabelLayout eks28 = Logic.fitExclusionLabel(
+                "Eksisting Lama", 69.8, 75, 62, 84, 10.5);
+        check("v2.8 label Eksisting Lama 69,8-75 lengkap muat di pita detail",
+                eks28 != null && eks28.full && eks28.fitsInside(62, 84, 2.9)
+                        && String.join(" ", eks28.lines).contains("0+069,8")
+                        && String.join(" ", eks28.lines).contains("0+075")
+                        && String.join(" ", eks28.lines).contains("5,2 m"));
+        Logic.LabelLayout seg28 = Logic.fitSegmentLabel(
+                50, 69.8, 236, 32, 10.5);
+        check("v2.8 label segmen detail lengkap STA potongan + 19,8 m",
+                seg28 != null && seg28.full
+                        && String.join(" ", seg28.lines).contains("0+050")
+                        && String.join(" ", seg28.lines).contains("0+069,8")
+                        && String.join(" ", seg28.lines).contains("19,8 m"));
+
+        Logic.LabelLayout segPendek28 = Logic.fitSegmentLabel(
+                96, 100, 47, 28, 10.5);
+        check("v2.8 segmen pendek detail label STA lengkap bertumpuk",
+                segPendek28 != null && segPendek28.full
+                        && String.join(" ", segPendek28.lines).contains("0+096")
+                        && String.join(" ", segPendek28.lines).contains("0+100")
+                        && String.join(" ", segPendek28.lines).contains("4 m"));
 
         System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
         if (failed > 0) System.exit(1);

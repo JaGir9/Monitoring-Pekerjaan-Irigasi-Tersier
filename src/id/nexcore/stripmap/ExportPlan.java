@@ -489,14 +489,40 @@ public final class ExportPlan {
     }
 
     /**
+     * Detail Strip Map Per 5 m di paling akhir PDF (v2.8): strip map yang
+     * sama diperbesar maksimum 50 m per halaman agar penggaris STA tiap
+     * 5 m tidak rapat, label segmen tidak disingkat, dan pita pengecualian
+     * sempit seperti Eksisting Lama cukup lebar untuk nama + STA + jarak.
+     * Rentang mengikuti STA awal proyek, potongan terakhir boleh < 50 m.
+     */
+    public static final double DETAIL_PAGE_SPAN = 50.0;
+    public static final double DETAIL_TICK_STEP = 5.0;
+
+    public static List<double[]> detailRanges(Model.Project p) {
+        List<double[]> out = new ArrayList<>();
+        double lo = p.staStart;
+        double hi = Math.max(lo + 1.0, p.staEnd);
+        for (double start = lo; start < hi - Logic.EPS; start += DETAIL_PAGE_SPAN)
+            out.add(new double[]{start, Math.min(hi, start + DETAIL_PAGE_SPAN)});
+        if (out.isEmpty()) out.add(new double[]{lo, hi});
+        return out;
+    }
+
+    public static int pdfDetailPages(Model.Project p) {
+        return detailRanges(p).size();
+    }
+
+    /**
      * Jumlah halaman PDF total: 1 halaman strip map + halaman lanjutan
      * penjelasan pengecualian (bila sangat banyak) + halaman rekap
-     * + halaman detail volume terpasang.
+     * + halaman detail volume terpasang + halaman Detail Strip Map
+     * Per 5 m paling akhir.
      */
     public static int pdfPageCount(Model.Project p) {
         return 1 + pdfExclusionContinuationPages(p)
                 + paginate(recapBlocks(p)).size()
-                + pdfVolumePages(p);
+                + pdfVolumePages(p)
+                + pdfDetailPages(p);
     }
 
     /** Ukuran PNG ekspor {lebar, tinggi}: strip map + legenda + ringkasan rekap. */

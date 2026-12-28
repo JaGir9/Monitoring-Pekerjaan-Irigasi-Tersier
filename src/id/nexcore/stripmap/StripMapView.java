@@ -150,11 +150,28 @@ public class StripMapView extends View {
                                float plotW, float rulerH, float rowH, float textSize,
                                List<Hit> hits, boolean cumulative,
                                float visibleLeft, float visibleRight) {
+        drawMapRange(c, p, x, y, labelW, plotW, rulerH, rowH, textSize, hits,
+                cumulative, visibleLeft, visibleRight,
+                p.staStart, p.staEnd, 0, false);
+    }
+
+    /**
+     * Strip map pada rentang STA tertentu untuk halaman Detail Per 5 m
+     * PDF (v2.8): penggaris dipaksa tiap 5 m dan label segmen memakai
+     * potongan STA pada halaman itu, bukan total segmen keseluruhan,
+     * agar tidak disingkat dan pita pengecualian tidak kepotong.
+     */
+    public static void drawMapRange(Canvas c, Model.Project p, float x, float y, float labelW,
+                               float plotW, float rulerH, float rowH, float textSize,
+                               List<Hit> hits, boolean cumulative,
+                               float visibleLeft, float visibleRight,
+                               double rangeStart, double rangeEnd,
+                               double forcedTickStep, boolean clipLabels) {
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
         text.setColor(0xFF263238);
         text.setTextSize(textSize);
-        double lo = p.staStart, hi = p.staEnd;
+        double lo = rangeStart, hi = Math.max(rangeStart + 1.0, rangeEnd);
         double range = Math.max(1, hi - lo);
         float plotX = x + labelW;
         List<Row> rows = rows(p);
@@ -171,7 +188,7 @@ public class StripMapView extends View {
         c.drawRect(x, y, plotX + plotW, y + rulerH + rows.size() * rowH, paint);
 
         // Penggaris STA
-        double step = tickStep(range, plotW);
+        double step = forcedTickStep > 0 ? forcedTickStep : tickStep(range, plotW);
         paint.setStrokeWidth(Math.max(1f, textSize / 11f));
         for (double sta = Math.ceil(lo / step) * step; sta <= hi + 0.001; sta += step) {
             float tx = plotX + (float) ((sta - lo) / range) * plotW;
@@ -287,7 +304,9 @@ public class StripMapView extends View {
                 if (vx2 - vx1 >= textSize * 2.2f) {
                     RectF labelBox = new RectF(vx1, top + pad, vx2, bottom - pad);
                     Logic.LabelLayout layout = Logic.fitSegmentLabel(
-                            s.start, s.end, cumulative ? "" : s.date,
+                            clipLabels ? segClip.start : s.start,
+                            clipLabels ? segClip.end : s.end,
+                            cumulative ? "" : s.date,
                             labelBox.width(), labelBox.height(), textSize);
                     boolean dark = isDark(row.type.color);
                     drawInsideLabel(c, labelBox, layout,
@@ -336,7 +355,9 @@ public class StripMapView extends View {
                 if (bx2 - bx1 >= textSize * 1.6f) {
                     RectF labelBox = new RectF(bx1, top, bx2, bottom);
                     Logic.LabelLayout layout = Logic.fitExclusionLabel(
-                            e.reason, e.start, e.end,
+                            e.reason,
+                            clipLabels ? clipIv.start : e.start,
+                            clipLabels ? clipIv.end : e.end,
                             labelBox.width(), labelBox.height(), textSize);
                     drawInsideLabel(c, labelBox, layout, Color.WHITE,
                             withAlpha(p.colorExclusion, 218), textSize);
