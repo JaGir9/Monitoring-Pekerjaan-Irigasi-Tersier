@@ -47,8 +47,8 @@ public class DimensionSketchView extends View {
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
         int width = MeasureSpec.getSize(widthMeasureSpec);
         if (width <= 0) width = Math.round(dp(320));
-        int desired = Math.round(Math.max(dp(300),
-                Math.min(dp(430), width * 0.94f)));
+        int desired = Math.round(Math.max(dp(340),
+                Math.min(dp(500), width * 1.08f)));
         setMeasuredDimension(width,
                 resolveSize(desired, heightMeasureSpec));
     }
@@ -70,15 +70,17 @@ public class DimensionSketchView extends View {
         canvas.drawRect(dp(1), dp(1), w - dp(1), h - dp(1), paint);
 
         // Geometri penampang (fraksi lebar/tinggi agar responsif).
-        float lxOuter = w * 0.10f;
-        float lxInnerBottom = w * 0.335f;
-        float rxInnerBottom = w * 0.605f;
-        float rxOuter = w * 0.83f;
-        float lxInnerTop = w * 0.275f;
-        float rxInnerTop = w * 0.665f;
-        float yTop = h * 0.205f;
-        float yFoundation = h * 0.735f;
-        float yBottom = h * 0.855f;
+        // Memanjang ke atas seperti referensi: dinding sempit + tinggi,
+        // bukan persegi.
+        float lxOuter = w * 0.20f;
+        float lxInnerBottom = w * 0.395f;
+        float rxInnerBottom = w * 0.545f;
+        float rxOuter = w * 0.74f;
+        float lxInnerTop = w * 0.345f;
+        float rxInnerTop = w * 0.595f;
+        float yTop = h * 0.19f;
+        float yFoundation = h * 0.72f;
+        float yBottom = h * 0.845f;
 
         Path leftWall = new Path();
         leftWall.moveTo(lxOuter, yTop);
@@ -152,11 +154,11 @@ public class DimensionSketchView extends View {
         label(canvas, (rxInnerBottom + rxOuter) / 2f, h * 0.965f, "b2");
 
         // Dimensi tegak kanan: H lalu t.
-        float xDim = w * 0.945f;
+        float xDim = w * 0.885f;
         dimensionV(canvas, xDim, yTop, yFoundation, rxOuter);
         dimensionV(canvas, xDim, yFoundation, yBottom, rxOuter);
-        label(canvas, w * 0.895f, (yTop + yFoundation) / 2f, "H");
-        label(canvas, w * 0.895f, (yFoundation + yBottom) / 2f, "t");
+        label(canvas, w * 0.805f, (yTop + yFoundation) / 2f, "H");
+        label(canvas, w * 0.805f, (yFoundation + yBottom) / 2f, "t");
 
     }
 

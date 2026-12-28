@@ -420,6 +420,47 @@ public final class ExportRenderer {
                             y + 43 * scale, vp);
                 }
             }
+        } else if (b.kind == ExportPlan.KIND_POINT_TABLE) {
+            float bx = x + 14 * scale, bw = width - 28 * scale;
+            float rowH = 15f * scale;
+            int cols = b.rows.get(0).length;
+            boolean hasAverage = "Rata-rata".equals(b.rows.get(0)[cols - 1]);
+            float firstW = 72f * scale;
+            float avgW = hasAverage ? 72f * scale : 0;
+            float colW = (bw - firstW - avgW) / Math.max(1, cols - 1 - (hasAverage ? 1 : 0));
+            for (int i = 0; i < b.rows.size(); i++) {
+                String[] row = b.rows.get(i);
+                float ry = y + 3 * scale + i * rowH;
+                float cx = bx;
+                for (int col = 0; col < cols; col++) {
+                    float cw = col == 0 ? firstW
+                            : (hasAverage && col == cols - 1 ? avgW : colW);
+                    Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    bg.setStyle(Paint.Style.FILL);
+                    bg.setColor(i == 0 ? (col == 0 || (hasAverage && col == cols - 1)
+                                    ? DARK_GREEN : 0xFF2E7D32)
+                            : (col == 0 || (hasAverage && col == cols - 1)
+                                    ? 0xFFE8F0E9 : (i % 2 == 0 ? Color.WHITE : 0xFFF1F8F1)));
+                    c.drawRect(new RectF(cx, ry, cx + cw, ry + rowH), bg);
+                    Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    border.setStyle(Paint.Style.STROKE);
+                    border.setStrokeWidth(Math.max(0.7f, 0.7f * scale));
+                    border.setColor(0xFFB0BEC5);
+                    c.drawRect(new RectF(cx, ry, cx + cw, ry + rowH), border);
+                    Paint tp = paint(i == 0 ? Color.WHITE : INK,
+                            9.5f * scale, i == 0 || col == 0
+                                    || (hasAverage && col == cols - 1));
+                    String value = row[col];
+                    drawFitted(c, value,
+                            cx + (cw - tp.measureText(value)) / 2f,
+                            ry + 11f * scale, tp, cw - 6 * scale);
+                    cx += cw;
+                }
+            }
+            drawFitted(c, b.subtitle, bx, y + b.height - 4 * scale,
+                    paint(GREY, 9f * scale, false), bw);
+        } else if (b.kind == ExportPlan.KIND_SKETCH) {
+            drawSketchBlock(c, b, x, y, width, scale);
         } else if (b.kind == ExportPlan.KIND_TABLE) {
             float bx = x + 14 * scale, bw = width - 28 * scale;
             float labelW = bw * 0.46f;
@@ -521,6 +562,233 @@ public final class ExportRenderer {
                 c.drawText(b.lines.get(i), x + 46 * scale,
                         y + (15 + i * ExportPlan.LINE_H) * scale, pnt);
         }
+    }
+
+
+    private static void sketchLabel(Canvas c, float cx, float cy,
+                                    String value, float scale) {
+        Paint tp = paint(0xFF000000, 9.5f * scale, true);
+        float w = tp.measureText(value) + 14f * scale;
+        float h = 16f * scale;
+        Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bg.setStyle(Paint.Style.FILL);
+        bg.setColor(Color.WHITE);
+        RectF box = new RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f);
+        c.drawRoundRect(box, 3f * scale, 3f * scale, bg);
+        Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+        border.setStyle(Paint.Style.STROKE);
+        border.setStrokeWidth(Math.max(0.8f, scale));
+        border.setColor(0xFF000000);
+        c.drawRoundRect(box, 3f * scale, 3f * scale, border);
+        c.drawText(value, cx - tp.measureText(value) / 2f,
+                cy + 3.5f * scale, tp);
+    }
+
+    private static void sketchArrowH(Canvas c, float x1, float x2,
+                                     float y, float scale) {
+        Paint p = paint(0xFF000000, 9f * scale, false);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(0.8f, scale));
+        c.drawLine(x1, y, x2, y, p);
+        float a = 6f * scale, h = 2.6f * scale;
+        c.drawLine(x1, y, x1 + a, y - h, p);
+        c.drawLine(x1, y, x1 + a, y + h, p);
+        c.drawLine(x2, y, x2 - a, y - h, p);
+        c.drawLine(x2, y, x2 - a, y + h, p);
+    }
+
+    private static void sketchArrowV(Canvas c, float x, float y1,
+                                     float y2, float scale) {
+        Paint p = paint(0xFF000000, 9f * scale, false);
+        p.setStyle(Paint.Style.STROKE);
+        p.setStrokeWidth(Math.max(0.8f, scale));
+        c.drawLine(x, y1, x, y2, p);
+        float a = 6f * scale, h = 2.6f * scale;
+        c.drawLine(x, y1, x - h, y1 + a, p);
+        c.drawLine(x, y1, x + h, y1 + a, p);
+        c.drawLine(x, y2, x - h, y2 - a, p);
+        c.drawLine(x, y2, x + h, y2 - a, p);
+    }
+
+    private static String sketchValue(ExportPlan.Block b, String name) {
+        for (String[] row : b.rows) if (row[0].equals(name)) return row[1];
+        return "-";
+    }
+
+    /**
+     * Sket tipikal ekspor v3.4: dinding bertitik memanjang ke atas,
+     * panah + label rata-rata, garis plesteran/acian menyambung dan
+     * warnanya mengikuti warna jenis aktif di strip map.
+     */
+    private static void drawSketchBlock(Canvas c, ExportPlan.Block b,
+                                        float x, float y, float width,
+                                        float scale) {
+        float bx = x + 14f * scale, bw = width - 28f * scale;
+        float panelY = y + 3f * scale, panelH = b.height - 6f * scale;
+        float leftW = bw * 0.62f;
+        Paint panel = new Paint(Paint.ANTI_ALIAS_FLAG);
+        panel.setStyle(Paint.Style.FILL);
+        panel.setColor(Color.WHITE);
+        c.drawRoundRect(new RectF(bx, panelY, bx + leftW, panelY + panelH),
+                8f * scale, 8f * scale, panel);
+        Paint panelBorder = new Paint(Paint.ANTI_ALIAS_FLAG);
+        panelBorder.setStyle(Paint.Style.STROKE);
+        panelBorder.setStrokeWidth(Math.max(0.8f, scale));
+        panelBorder.setColor(0xFFB0BEC5);
+        c.drawRoundRect(new RectF(bx, panelY, bx + leftW, panelY + panelH),
+                8f * scale, 8f * scale, panelBorder);
+
+        // Geometri tinggi/sempit seperti referensi, bukan persegi.
+        float cx = bx + leftW / 2f;
+        float lx = cx - 105f * scale, ltx = cx - 50f * scale;
+        float lix = cx - 35f * scale, rix = cx + 35f * scale;
+        float rtx = cx + 50f * scale, rx = cx + 105f * scale;
+        float yt = panelY + 42f * scale;
+        float yf = panelY + 158f * scale;
+        float yb = panelY + 184f * scale;
+
+        // Titik pasangan batu di dalam kedua dinding.
+        Paint dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+        dot.setStyle(Paint.Style.FILL);
+        dot.setColor(0xFF000000);
+        float step = 11f * scale, dotR = 1.25f * scale;
+        for (float yy = yt + 8f * scale; yy < yb - 4f * scale; yy += step) {
+            float frac = yy <= yf ? (yy - yt) / Math.max(1f, yf - yt) : 1f;
+            float leftInner = ltx + (lix - ltx) * frac;
+            float rightInner = rtx + (rix - rtx) * frac;
+            for (float xx = lx + 8f * scale; xx < rx - 4f * scale; xx += step) {
+                if ((xx > lx + 3f * scale && xx < leftInner - 3f * scale)
+                        || (xx > rightInner + 3f * scale && xx < rx - 3f * scale))
+                    c.drawRect(new RectF(xx - dotR, yy - dotR,
+                            xx + dotR, yy + dotR), dot);
+            }
+        }
+        // Garis luar dinding + dasar saluran.
+        Paint wall = paint(0xFF000000, 9f * scale, false);
+        wall.setStyle(Paint.Style.STROKE);
+        wall.setStrokeWidth(Math.max(1.2f, 1.6f * scale));
+        float[][] leftWall = {{lx, yt}, {ltx, yt}, {lix, yf}, {lix, yb}, {lx, yb}, {lx, yt}};
+        float[][] rightWall = {{rtx, yt}, {rx, yt}, {rx, yb}, {rix, yb}, {rix, yf}, {rtx, yt}};
+        for (int i = 0; i + 1 < leftWall.length; i++)
+            c.drawLine(leftWall[i][0], leftWall[i][1],
+                    leftWall[i + 1][0], leftWall[i + 1][1], wall);
+        for (int i = 0; i + 1 < rightWall.length; i++)
+            c.drawLine(rightWall[i][0], rightWall[i][1],
+                    rightWall[i + 1][0], rightWall[i + 1][1], wall);
+        c.drawLine(lix, yf, rix, yf, wall);
+        for (float xx = lix + 8f * scale; xx < rix - 6f * scale; xx += 14f * scale) {
+            c.drawLine(xx, yf, xx + 4f * scale, yf + 6f * scale, wall);
+            c.drawLine(xx + 4f * scale, yf + 6f * scale, xx + 8f * scale, yf, wall);
+        }
+        // Garis permukaan menyambung: atas -> dinding dalam H -> dasar.
+        int[] colors = {b.plesterColor, b.acianColor};
+        float[] offsets = {4f * scale, 9f * scale};
+        for (int i = 0; i < 2; i++) {
+            Paint line = paint(colors[i], 9f * scale, false);
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeWidth(Math.max(2f, 3.6f * scale));
+            float o = offsets[i];
+            c.drawLine(lx, yt - o, ltx + o, yt - o, line);
+            c.drawLine(ltx + o, yt - o, lix + o, yf, line);
+            c.drawLine(rx, yt - o, rtx - o, yt - o, line);
+            c.drawLine(rtx - o, yt - o, rix - o, yf, line);
+        }
+        // Panah dimensi atas/bawah/kanan.
+        Paint guide = paint(0xFF000000, 9f * scale, false);
+        guide.setStyle(Paint.Style.STROKE);
+        guide.setStrokeWidth(Math.max(0.7f, 0.8f * scale));
+        float[] topXs = {lx, ltx, rtx, rx};
+        for (float gx : topXs)
+            c.drawLine(gx, yt - 30f * scale, gx, yt - 13f * scale, guide);
+        sketchArrowH(c, lx, ltx, yt - 20f * scale, scale);
+        sketchArrowH(c, ltx, rtx, yt - 20f * scale, scale);
+        sketchArrowH(c, rtx, rx, yt - 20f * scale, scale);
+        float[] bottomXs = {lx, lix, rix, rx};
+        for (float gx : bottomXs)
+            c.drawLine(gx, yb + 3f * scale, gx, yb + 20f * scale, guide);
+        sketchArrowH(c, lx, lix, yb + 13f * scale, scale);
+        sketchArrowH(c, lix, rix, yb + 13f * scale, scale);
+        sketchArrowH(c, rix, rx, yb + 13f * scale, scale);
+        float dimX = rx + 42f * scale;
+        c.drawLine(rx + 8f * scale, yt, dimX + 8f * scale, yt, guide);
+        c.drawLine(rx + 8f * scale, yf, dimX + 8f * scale, yf, guide);
+        c.drawLine(rx + 8f * scale, yb, dimX + 8f * scale, yb, guide);
+        sketchArrowV(c, dimX, yt, yf, scale);
+        sketchArrowV(c, dimX, yf, yb, scale);
+        // Label rata-rata otomatis.
+        sketchLabel(c, (lx + ltx) / 2f, yt - 38f * scale,
+                "a1: " + sketchValue(b, "a1"), scale);
+        sketchLabel(c, (ltx + rtx) / 2f, yt - 38f * scale,
+                "B1: " + sketchValue(b, "B1"), scale);
+        sketchLabel(c, (rtx + rx) / 2f, yt - 38f * scale,
+                "a2: " + sketchValue(b, "a2"), scale);
+        sketchLabel(c, (lx + lix) / 2f, yb + 31f * scale,
+                "b1: " + sketchValue(b, "b1"), scale);
+        sketchLabel(c, (lix + rix) / 2f, yb + 31f * scale,
+                "B2: " + sketchValue(b, "B2"), scale);
+        sketchLabel(c, (rix + rx) / 2f, yb + 31f * scale,
+                "b2: " + sketchValue(b, "b2"), scale);
+        sketchLabel(c, rx + 27f * scale, (yt + yf) / 2f,
+                "H: " + sketchValue(b, "H"), scale);
+        sketchLabel(c, rx + 27f * scale, (yf + yb) / 2f,
+                "t: " + sketchValue(b, "t"), scale);
+        String caption = "SKET TIPIKAL POTONGAN MELINTANG PASANGAN BATU (METER)";
+        Paint cap = paint(0xFF000000, 8.5f * scale, true);
+        drawFitted(c, caption, cx - cap.measureText(caption) / 2f,
+                panelY + panelH - 24f * scale, cap, leftW - 20f * scale);
+        // Legenda warna mengikuti strip map.
+        float legendY = panelY + panelH - 10f * scale;
+        String[] legendNames = {"Plesteran: atas + dalam H", "Acian: atas + dalam H"};
+        float[] legendXs = {bx + 28f * scale, bx + leftW / 2f + 8f * scale};
+        for (int i = 0; i < 2; i++) {
+            Paint line = paint(colors[i], 9f * scale, false);
+            line.setStyle(Paint.Style.STROKE);
+            line.setStrokeWidth(Math.max(2.4f, 4f * scale));
+            c.drawLine(legendXs[i], legendY, legendXs[i] + 34f * scale, legendY, line);
+            drawFitted(c, legendNames[i], legendXs[i] + 40f * scale,
+                    legendY + 3.5f * scale,
+                    paint(0xFF000000, 8.5f * scale, true),
+                    leftW / 2f - 52f * scale);
+        }
+
+        // Kolom rata-rata dimensi di samping sket.
+        float rx0 = bx + leftW + 12f * scale;
+        float rw = bw - leftW - 12f * scale;
+        c.drawRoundRect(new RectF(rx0, panelY, rx0 + rw, panelY + panelH),
+                8f * scale, 8f * scale, panel);
+        c.drawRoundRect(new RectF(rx0, panelY, rx0 + rw, panelY + panelH),
+                8f * scale, 8f * scale, panelBorder);
+        drawFitted(c, "RATA-RATA DIMENSI", rx0 + 14f * scale,
+                panelY + 22f * scale, paint(0xFF000000, 12f * scale, true),
+                rw - 28f * scale);
+        drawFitted(c, "PENAMPANG (m):", rx0 + 14f * scale,
+                panelY + 39f * scale, paint(0xFF000000, 12f * scale, true),
+                rw - 28f * scale);
+        String[][] labels = {
+                {"a1", "L Atas Kiri (a1)"}, {"a2", "L Atas Kanan (a2)"},
+                {"B1", "L Bukaan Atas (B1)"}, {"b1", "L Bawah Kiri (b1)"},
+                {"b2", "L Bawah Kanan (b2)"}, {"B2", "L Dasar Saluran (B2)"},
+                {"H", "Tinggi Saluran (H)"}, {"t", "Tinggi Pondasi (t)"}};
+        float ly = panelY + 62f * scale;
+        for (String[] item : labels) {
+            drawFitted(c, "• " + item[1], rx0 + 14f * scale, ly,
+                    paint(INK, 10f * scale, false), rw - 92f * scale);
+            String value = sketchValue(b, item[0]) + " m";
+            Paint vp = paint(0xFF000000, 10.5f * scale, true);
+            c.drawText(value, rx0 + rw - 14f * scale - vp.measureText(value), ly, vp);
+            ly += 17f * scale;
+        }
+        Paint sep = new Paint(Paint.ANTI_ALIAS_FLAG);
+        sep.setColor(BORDER);
+        sep.setStrokeWidth(Math.max(0.8f, scale));
+        c.drawLine(rx0 + 14f * scale, ly + 2f * scale,
+                rx0 + rw - 14f * scale, ly + 2f * scale, sep);
+        drawFitted(c, "Warna garis sket mengikuti", rx0 + 14f * scale,
+                ly + 20f * scale, paint(DARK_GREEN, 10f * scale, true),
+                rw - 28f * scale);
+        drawFitted(c, "warna Plesteran/Acian di strip map.", rx0 + 14f * scale,
+                ly + 35f * scale, paint(DARK_GREEN, 10f * scale, true),
+                rw - 28f * scale);
     }
 
     // ---------- PNG ----------

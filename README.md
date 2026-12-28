@@ -98,8 +98,19 @@ sudah tersimpan.
     semen 7,776 kg, pasir 0,023 m³; acian per m² = semen 3,25 kg.
     Total batu, pasir, dan semen (kg dan zak utuh dibulatkan ke atas) ditampilkan.
     Sumber koefisien: AHSP Kementerian PUPR / SNI.
-  - Tampilan hasil rapi: titik ringkas per baris, kotak rata-rata
-    dimensi, tabel hasil kolom **Kiri | Kanan | Total** (angka
+  - Tampilan hasil rapi: di ekspor PDF/PNG daftar titik menjadi
+    **tabel titik STA** (kolom STA titik, baris a1/a2/b1/b2/H/t/B1/B2,
+    maksimal 10 titik per tabel dan lanjut tabel berikutnya, kolom
+    terakhir **Rata-rata** dari semua titik), lalu **sket tipikal
+    potongan melintang** dinding bertitik memanjang ke atas dengan
+    panah dimensi dan label terisi rata-rata otomatis (1 titik =
+    angka titik itu, 3 titik = rata-rata 3 titik, dst.; B1/B2 kosong
+    tampil `-` dan dirata-rata hanya dari yang terisi) serta kolom
+    Rata-rata Dimensi Penampang. Garis plesteran/acian sket
+    menyambung dari atas a1/a2 ke dinding dalam H dan warnanya
+    mengikuti warna jenis Plesteran/Acian yang sedang dipakai di
+    strip map, jadi ikut berubah bila warna jenisnya diubah.
+    Sesudahnya tabel hasil kolom **Kiri | Kanan | Total** (angka
     sejajar kanan, pemisah ribuan Indonesia), lalu kotak kesimpulan
     **HASIL AKHIR** tanpa Volume Pasangan Batu, berisi urutan
     Volume Batu, Volume Pasir, Volume Semen, Volume Plesteran, dan
@@ -129,7 +140,7 @@ sudah tersimpan.
     (keduanya).
   - **PDF A4 landscape** — halaman strip map + legenda + penjelasan
     pengecualian, halaman rekap berkartu, halaman detail volume
-    terpasang (daftar titik + tanggal + dimensi, rata-rata, hasil,
+    terpasang (tabel titik STA + sket tipikal rata-rata, hasil,
     material), halaman **Detail Rumus & Koefisien** numerik, lalu
     **Detail Strip Map
     Per 5 m di paling akhir**: strip map yang sama diperbesar maksimum

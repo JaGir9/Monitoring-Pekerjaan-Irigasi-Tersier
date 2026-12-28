@@ -39,6 +39,12 @@ public final class ExportPlan {
     public static final int KIND_CONCLUSION = 9;
     /** Judul kecil di dalam kartu, mis. "Rumus & Koefisien" (v2.5). */
     public static final int KIND_SUBHEAD = 10;
+    /** Tabel titik STA: kolom STA, baris dimensi, rata-rata (v3.4). */
+    public static final int KIND_POINT_TABLE = 11;
+    /** Sket tipikal memanjang ke atas + rata-rata dimensi (v3.4). */
+    public static final int KIND_SKETCH = 12;
+    /** Maksimal kolom titik per tabel ekspor agar angka tetap terbaca. */
+    public static final int POINTS_PER_TABLE = 10;
 
     // Pilihan gambar PNG ekspor (v2.3).
     public static final int PNG_MONITORING = 0;
@@ -54,6 +60,9 @@ public final class ExportPlan {
         /** Baris tabel/kesimpulan/rata-rata (v2.5). */
         public List<String[]> rows = new ArrayList<>();
         public int color = 0xFF607D8B;
+        /** Warna garis sket mengikuti jenis Plesteran/Acian aktif (v3.4). */
+        public int plesterColor = Model.COLOR_PLESTERAN;
+        public int acianColor = Model.COLOR_ACIAN;
         public double persen = -1; // <0 = tanpa progress bar
         public boolean warn = false;
         public boolean hatch = false; // swatch arsir pengecualian
@@ -458,9 +467,94 @@ public final class ExportPlan {
         return b;
     }
 
+    private static String pointColumnLabel(Model.MeasurePoint pt, int index) {
+        String name = Volume.displayPointName(pt.name, index);
+        if (name.startsWith("STA ")) name = name.substring(4);
+        return name;
+    }
+
+    private static String dimOrDash(Double v) {
+        return v == null ? "-" : Volume.fmtDim(v);
+    }
+
     /**
-     * Blok Volume Terpasang rapi (v2.5): kepala ringkas, titik ringkas,
-     * kotak rata-rata, tabel Kiri/Kanan/Total, kotak HASIL AKHIR paling
+     * Tabel titik ukur v3.4: kolom = STA titik, baris =
+     * a1/a2/b1/b2/H/t/B1/B2. Maksimal 10 titik per tabel; tabel
+     * terakhir memuat kolom Rata-rata dari SEMUA titik (1 titik =
+     * angka titik itu, 3 titik = rata-rata 3 titik, dst.). B1/B2
+     * kosong tampil "-" dan rata-ratanya hanya dari yang terisi.
+     */
+    private static Block pointTableBlock(Model.Project p, Volume.Result r,
+                                         int from, int to, boolean last,
+                                         float scale) {
+        Block b = new Block();
+        b.kind = KIND_POINT_TABLE;
+        b.cardId = 10;
+        int count = to - from;
+        String[] header = new String[count + (last ? 2 : 1)];
+        header[0] = "Dimensi (m)";
+        for (int i = 0; i < count; i++)
+            header[i + 1] = pointColumnLabel(p.points.get(from + i), from + i);
+        if (last) header[header.length - 1] = "Rata-rata";
+        b.rows.add(header);
+        String[] names = {"a1", "a2", "b1", "b2", "H", "t", "B1", "B2"};
+        String[] averages = {
+                Volume.fmtDim(r.avgA1), Volume.fmtDim(r.avgA2),
+                Volume.fmtDim(r.avgB1), Volume.fmtDim(r.avgB2),
+                Volume.fmtDim(r.avgH), Volume.fmtDim(r.avgT),
+                dimOrDash(r.avgCapB1), dimOrDash(r.avgCapB2)};
+        for (int row = 0; row < names.length; row++) {
+            String[] cells = new String[header.length];
+            cells[0] = names[row];
+            for (int i = 0; i < count; i++) {
+                Model.MeasurePoint pt = p.points.get(from + i);
+                double[] values = {pt.a1, pt.a2, pt.b1, pt.b2, pt.h, pt.t};
+                cells[i + 1] = row < 6 ? Volume.fmtDim(values[row])
+                        : dimOrDash(row == 6 ? pt.capB1 : pt.capB2);
+            }
+            if (last) cells[cells.length - 1] = averages[row];
+            b.rows.add(cells);
+        }
+        b.subtitle = "Kolom = titik STA • baris = dimensi"
+                + (last ? " • kolom terakhir = rata-rata semua titik" : "")
+                + (p.points.size() > POINTS_PER_TABLE
+                        ? " • titik " + (from + 1) + "-" + to
+                                + " dari " + p.points.size() : "");
+        b.height = (9f * 15f + 18f) * scale;
+        return b;
+    }
+
+    /**
+     * Sket tipikal v3.4 seperti referensi Ryan: dinding pasangan batu
+     * bertitik memanjang ke atas (bukan persegi), panah dimensi,
+     * label terisi rata-rata otomatis, garis plesteran/acian
+     * menyambung atas a1/a2 ke dinding dalam H, warna mengikuti
+     * warna jenis Plesteran/Acian yang sedang dipakai di strip map.
+     */
+    private static Block sketchBlock(Model.Project p, Volume.Result r,
+                                     float scale) {
+        Block b = new Block();
+        b.kind = KIND_SKETCH;
+        b.cardId = 10;
+        b.plesterColor = r.plesterType != null
+                ? r.plesterType.color : Model.COLOR_PLESTERAN;
+        b.acianColor = r.acianType != null
+                ? r.acianType.color : Model.COLOR_ACIAN;
+        b.rows.add(new String[]{"a1", Volume.fmtDim(r.avgA1)});
+        b.rows.add(new String[]{"a2", Volume.fmtDim(r.avgA2)});
+        b.rows.add(new String[]{"B1", dimOrDash(r.avgCapB1)});
+        b.rows.add(new String[]{"b1", Volume.fmtDim(r.avgB1)});
+        b.rows.add(new String[]{"b2", Volume.fmtDim(r.avgB2)});
+        b.rows.add(new String[]{"B2", dimOrDash(r.avgCapB2)});
+        b.rows.add(new String[]{"H", Volume.fmtDim(r.avgH)});
+        b.rows.add(new String[]{"t", Volume.fmtDim(r.avgT)});
+        b.height = 264f * scale;
+        return b;
+    }
+
+    /**
+     * Blok Volume Terpasang rapi (v3.4): kepala ringkas, tabel titik
+     * STA + sket tipikal rata-rata, tabel Kiri/Kanan/Total, kotak HASIL AKHIR paling
      * akhir, lalu Detail Rumus & Koefisien numerik di halaman PDF
      * berikutnya. Dipakai PDF dan PNG
      * Volume/Lengkap; pagination memecahnya bila titiknya banyak.
@@ -478,9 +572,12 @@ public final class ExportPlan {
                     + "untuk mulai menghitung volume terpasang.", width, scale));
             return out;
         }
-        for (int i = 0; i < p.points.size(); i++)
-            out.add(pointBlock(p.points.get(i), i, scale));
-        out.add(averageBlock(r, scale));
+        for (int from = 0; from < p.points.size(); from += POINTS_PER_TABLE) {
+            int to = Math.min(p.points.size(), from + POINTS_PER_TABLE);
+            out.add(pointTableBlock(p, r, from, to,
+                    to == p.points.size(), scale));
+        }
+        out.add(sketchBlock(p, r, scale));
         out.add(tableBlock(p, r, scale));
         if (r.pasanganType == null || r.plesterType == null || r.acianType == null)
             out.add(textBlock(10, "Catatan: ada jenis Pasangan Batu/Plesteran/Acian "

@@ -1292,8 +1292,8 @@ public class LogicTest {
                 blokVol += String.join(" ", row) + "\n";
         }
         check("v2.3 blok volume memuat titik rata-rata volume material rumus sumber",
-                blokVol.contains("Volume Terpasang") && blokVol.contains("STA 0+025")
-                        && blokVol.contains("Rata-rata dari 1 titik")
+                blokVol.contains("Volume Terpasang") && blokVol.contains("0+025")
+                        && blokVol.contains("Rata-rata")
                         && blokVol.contains("HASIL AKHIR")
                         && blokVol.contains("Volume Pasir")
                         && blokVol.contains("AHSP Kementerian PUPR"));
@@ -1486,7 +1486,7 @@ public class LogicTest {
                 volPas, ExportPlan.CONTENT_W, 1f)) {
             if (b.kind == ExportPlan.KIND_TABLE) { adaTabel = true; idxTabel = bi; }
             if (b.kind == ExportPlan.KIND_CONCLUSION) { adaAkhir = true; idxAkhir = bi; }
-            if (b.kind == ExportPlan.KIND_AVERAGE) adaRata = true;
+            if (b.kind == ExportPlan.KIND_POINT_TABLE || b.kind == ExportPlan.KIND_SKETCH) adaRata = true;
             if (b.kind == ExportPlan.KIND_SUBHEAD) idxRumus = bi;
             bi++;
         }
@@ -1638,9 +1638,58 @@ public class LogicTest {
                 balingbing29, ExportPlan.CONTENT_W, 1f))
             if (b.title.equals("Detail Rumus & Koefisien") && b.pageBreakBefore)
                 detailPageBreak29 = true;
-        check("v2.9 PDF volume ringkasan dan detail rumus 2 halaman",
-                detailPageBreak29 && ExportPlan.pdfVolumePages(balingbing29) == 2
+        check("v3.4 PDF volume tabel+sket, hasil, detail rumus 3 halaman",
+                detailPageBreak29 && ExportPlan.pdfVolumePages(balingbing29) == 3
                         && ExportPlan.pdfPageCount(balingbing29) >= 10);
+        // v3.4 tabel titik STA + sket ekspor rata-rata/warna mengikuti.
+        balingbing29.types.get(2).color = 0xFF8E24AA;
+        balingbing29.types.get(3).color = 0xFFFB8C00;
+        ExportPlan.Block tabel34 = null, sket34 = null;
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(
+                balingbing29, ExportPlan.CONTENT_W, 1f)) {
+            if (b.kind == ExportPlan.KIND_POINT_TABLE) tabel34 = b;
+            if (b.kind == ExportPlan.KIND_SKETCH) sket34 = b;
+        }
+        check("v3.4 tabel titik kolom STA baris dimensi + rata-rata",
+                tabel34 != null && tabel34.rows.size() == 9
+                        && tabel34.rows.get(0)[1].equals("0+025")
+                        && tabel34.rows.get(0)[6].equals("Rata-rata")
+                        && tabel34.rows.get(1)[0].equals("a1")
+                        && tabel34.rows.get(1)[6].equals("0,300")
+                        && tabel34.rows.get(7)[6].equals("-"));
+        check("v3.4 sket label rata-rata dan warna mengikuti strip map",
+                sket34 != null && sket34.plesterColor == 0xFF8E24AA
+                        && sket34.acianColor == 0xFFFB8C00
+                        && sket34.rows.get(0)[1].equals("0,300")
+                        && sket34.rows.get(2)[1].equals("-"));
+        Model.Project satu34 = proyekVolume();
+        satu34.points.add(buatTitik(satu34, "0+010", .312,.303,.413,.389,.500,.129));
+        Model.Project tiga34 = proyekVolume();
+        tiga34.points.add(buatTitik(tiga34, "0+010", .300,.300,.400,.400,.500,.100));
+        tiga34.points.add(buatTitik(tiga34, "0+020", .330,.300,.430,.400,.500,.130));
+        tiga34.points.add(buatTitik(tiga34, "0+030", .360,.300,.460,.400,.500,.160));
+        String avgSatu34 = "", avgTiga34 = "";
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(satu34, ExportPlan.CONTENT_W, 1f))
+            if (b.kind == ExportPlan.KIND_SKETCH) avgSatu34 = b.rows.get(0)[1];
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(tiga34, ExportPlan.CONTENT_W, 1f))
+            if (b.kind == ExportPlan.KIND_SKETCH) avgTiga34 = b.rows.get(0)[1];
+        check("v3.4 sket 1 titik isi sendiri, 3 titik rata-rata 3",
+                avgSatu34.equals("0,312") && avgTiga34.equals("0,330"));
+        Model.Project banyak34 = proyekVolume();
+        for (int i = 0; i < 11; i++)
+            banyak34.points.add(buatTitik(banyak34, "0+" + (i * 10),
+                    .300,.300,.400,.400,.500,.100));
+        int tabelBanyak34 = 0;
+        boolean avgTerakhir34 = false;
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(banyak34, ExportPlan.CONTENT_W, 1f)) {
+            if (b.kind == ExportPlan.KIND_POINT_TABLE) {
+                tabelBanyak34++;
+                avgTerakhir34 = "Rata-rata".equals(
+                        b.rows.get(0)[b.rows.get(0).length - 1]);
+            }
+        }
+        check("v3.4 tabel 11 titik lanjut 2 tabel, rata-rata di tabel terakhir",
+                tabelBanyak34 == 2 && avgTerakhir34);
         String xlsx29 = "";
         try {
             byte[] xb = XlsxExport.build(balingbing29, "Balingbing", true);
