@@ -66,7 +66,12 @@ sudah tersimpan.
   `69,8` menjadi `STA 0+069,8`; penjelasan cara isi tertutup secara
   default dan diklik baru muncul ke bawah), tanggal ukur yang dipilih
   lewat klik kalender tahun/bulan/tanggal (titik baru default tanggal
-  sekarang dari HP, edit titik lama tetap tanggal tersimpan), dan dimensi penampang meter koma desimal: a1, a2
+  sekarang dari HP, edit titik lama tetap tanggal tersimpan), sket
+  tipikal penampang sebagai patokan posisi dimensi di form titik ukur
+  (garis plesteran/acian menyambung dari atas a1/a2 ke dinding dalam H,
+  warnanya mengikuti warna jenis Plesteran/Acian pada pekerjaan aktif;
+  default biru `#1E88E5` dan hijau `#43A047`), dan dimensi penampang
+  meter koma desimal: a1, a2
   (lebar atas pasangan kiri/kanan), b1, b2 (lebar bawah pasangan
   kiri/kanan), H, t, serta B1 (lebar bukaan atas saluran) dan B2
   (lebar dasar saluran) yang opsional. B1/B2 hanya dimensi tercatat:

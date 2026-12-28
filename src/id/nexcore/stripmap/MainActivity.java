@@ -1167,6 +1167,17 @@ public class MainActivity extends Activity {
         volumeBox.addView(box);
     }
 
+    /** Warna jenis pekerjaan aktif dari id bawaan, fallback nama/default. */
+    private int typeColor(long id, String name, int fallback) {
+        if (project != null && project.types != null) {
+            for (Model.WorkType type : project.types)
+                if (type.id == id) return type.color;
+            for (Model.WorkType type : project.types)
+                if (name.equalsIgnoreCase(type.name)) return type.color;
+        }
+        return fallback;
+    }
+
     /** Form titik ukur: dialog tidak tertutup bila validasi gagal. */
     private void showPointDialog(Model.MeasurePoint existing) {
         LinearLayout box = formBox();
@@ -1300,6 +1311,21 @@ public class MainActivity extends Activity {
         box.addView(tv("Dimensi penampang (meter, koma desimal). "
                 + "a = lebar atas pasangan (dipakai plester/acian), "
                 + "b = lebar bawah pasangan, 1 = kiri, 2 = kanan.", 12, false, 0xFF546E5A));
+        // v3.3: sket tipikal sebagai patokan posisi dimensi. Garis
+        // plesteran/acian menyambung atas a1/a2 ke dinding dalam H dan
+        // warnanya mengikuti warna jenis pada pekerjaan aktif
+        // (default biru #1E88E5 / hijau #43A047).
+        box.addView(tv("Sket patokan dimensi", 13, true, 0xFF37474F));
+        DimensionSketchView dimensionSketch = new DimensionSketchView(this,
+                typeColor(3, "Plesteran", Model.COLOR_PLESTERAN),
+                typeColor(4, "Acian", Model.COLOR_ACIAN));
+        dimensionSketch.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT));
+        box.addView(dimensionSketch);
+        box.addView(tv("Garis plesteran dan acian mengikuti warna jenisnya "
+                + "di strip map: menyambung dari atas a1/a2 ke dinding "
+                + "dalam H sampai dasar saluran.", 12, false, 0xFF546E5A));
         box.addView(tv("a1 — lebar atas pasangan kiri", 13, true, 0xFF37474F)); box.addView(a1);
         box.addView(tv("a2 — lebar atas pasangan kanan", 13, true, 0xFF37474F)); box.addView(a2);
         box.addView(tv("b1 — lebar bawah pasangan kiri", 13, true, 0xFF37474F)); box.addView(b1);
