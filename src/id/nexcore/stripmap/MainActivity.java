@@ -1244,22 +1244,22 @@ public class MainActivity extends Activity {
                 + "  \u25BC  (klik untuk memilih)");
         dateButton.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         dateButton.setTextSize(16);
-        EditText a1 = input("a1 lebar atas pasangan kiri (m), mis. 0,308",
-                existing != null ? Volume.dimText(existing.a1) : "", true);
-        EditText a2 = input("a2 lebar atas pasangan kanan (m), mis. 0,313",
-                existing != null ? Volume.dimText(existing.a2) : "", true);
-        EditText b1 = input("b1 lebar bawah pasangan kiri (m), mis. 0,402",
-                existing != null ? Volume.dimText(existing.b1) : "", true);
-        EditText b2 = input("b2 lebar bawah pasangan kanan (m), mis. 0,407",
-                existing != null ? Volume.dimText(existing.b2) : "", true);
-        EditText h = input("H tinggi dinding (m), mis. 0,394",
-                existing != null ? Volume.dimText(existing.h) : "", true);
-        EditText t = input("t (m), mis. 0,20",
-                existing != null ? Volume.dimText(existing.t) : "", true);
-        EditText capB1 = input("B1 lebar bukaan atas saluran (m, boleh kosong)",
-                existing != null ? Volume.dimText(existing.capB1) : "", true);
-        EditText capB2 = input("B2 lebar dasar saluran (m, boleh kosong)",
-                existing != null ? Volume.dimText(existing.capB2) : "", true);
+        EditText a1 = numericInput("a1 lebar atas pasangan kiri (m), mis. 0,308",
+                existing != null ? Volume.dimText(existing.a1) : "");
+        EditText a2 = numericInput("a2 lebar atas pasangan kanan (m), mis. 0,313",
+                existing != null ? Volume.dimText(existing.a2) : "");
+        EditText b1 = numericInput("b1 lebar bawah pasangan kiri (m), mis. 0,402",
+                existing != null ? Volume.dimText(existing.b1) : "");
+        EditText b2 = numericInput("b2 lebar bawah pasangan kanan (m), mis. 0,407",
+                existing != null ? Volume.dimText(existing.b2) : "");
+        EditText h = numericInput("H tinggi dinding (m), mis. 0,394",
+                existing != null ? Volume.dimText(existing.h) : "");
+        EditText t = numericInput("t (m), mis. 0,20",
+                existing != null ? Volume.dimText(existing.t) : "");
+        EditText capB1 = numericInput("B1 lebar bukaan atas saluran (m, boleh kosong)",
+                existing != null ? Volume.dimText(existing.capB1) : "");
+        EditText capB2 = numericInput("B2 lebar dasar saluran (m, boleh kosong)",
+                existing != null ? Volume.dimText(existing.capB2) : "");
 
         box.addView(tv("STA titik", 13, true, 0xFF37474F));
         LinearLayout staRow = new LinearLayout(this);
@@ -1359,10 +1359,10 @@ public class MainActivity extends Activity {
         List<String> modes = java.util.Arrays.asList("H saja", "H + t", "Manual");
         Spinner plesterMode = spinner(modes, heightModeIndex(vs.plesterHeightMode));
         Spinner acianMode = spinner(modes, heightModeIndex(vs.acianHeightMode));
-        EditText plesterManual = input("Tinggi manual plesteran (m), mis. 0,50",
-                vs.plesterManualHeight > 0 ? Volume.dimText(vs.plesterManualHeight) : "", true);
-        EditText acianManual = input("Tinggi manual acian (m), mis. 0,50",
-                vs.acianManualHeight > 0 ? Volume.dimText(vs.acianManualHeight) : "", true);
+        EditText plesterManual = numericInput("Tinggi manual plesteran (m), mis. 0,50",
+                vs.plesterManualHeight > 0 ? Volume.dimText(vs.plesterManualHeight) : "");
+        EditText acianManual = numericInput("Tinggi manual acian (m), mis. 0,50",
+                vs.acianManualHeight > 0 ? Volume.dimText(vs.acianManualHeight) : "");
         EditText pasL = overrideInput(vs.pasanganLeftOverride);
         EditText pasR = overrideInput(vs.pasanganRightOverride);
         EditText plesL = overrideInput(vs.plesterLeftOverride);
@@ -1429,7 +1429,7 @@ public class MainActivity extends Activity {
     }
 
     private EditText overrideInput(Double value) {
-        return input("Kosong = otomatis", value == null ? "" : Volume.dimText(value), true);
+        return numericInput("Kosong = otomatis", value == null ? "" : Volume.dimText(value));
     }
 
     private int heightModeIndex(String mode) {
@@ -1650,6 +1650,14 @@ public class MainActivity extends Activity {
         e.setTextSize(16);
         e.setMinHeight(dp(52));
         if (number) e.setInputType(InputType.TYPE_CLASS_TEXT);
+        return e;
+    }
+
+    /** Isian ukuran: keyboard angka saja + koma desimal, seperti STA. */
+    private EditText numericInput(String hint, String value) {
+        EditText e = input(hint, value, false);
+        e.setInputType(InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_FLAG_DECIMAL);
         return e;
     }
 
