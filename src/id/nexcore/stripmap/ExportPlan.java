@@ -43,6 +43,8 @@ public final class ExportPlan {
     public static final int KIND_POINT_TABLE = 11;
     /** Sket tipikal memanjang ke atas + rata-rata dimensi (v3.4). */
     public static final int KIND_SKETCH = 12;
+    /** Tabel gabungan per lokasi, kolom banyak (v3.5). */
+    public static final int KIND_COMBINED_TABLE = 13;
     /** Maksimal kolom titik per tabel ekspor agar angka tetap terbaca. */
     public static final int POINTS_PER_TABLE = 10;
 
@@ -645,6 +647,121 @@ public final class ExportPlan {
                 + pdfDetailPages(p);
     }
 
+    /** Blok dua halaman depan gabungan: total dulu, baru rincian lokasi. */
+    public static List<Block> combinedBlocks(Workspace.Entry entry) {
+        List<Block> out = new ArrayList<>();
+        if (entry == null) return out;
+        entry.ensureLocations();
+        if (entry.locations.size() <= 1) return out;
+        Workspace.Combined combined = Workspace.combined(entry);
+        Model.Project first = entry.locations.get(0).project;
+        out.add(cardHeader(0, "RINGKASAN GABUNGAN POKTAN",
+                Model.exportTitle(first) + " • " + first.locationShort()
+                        + " • " + entry.locations.size() + " lokasi"
+                        + " • CPCL total " + Logic.formatMeters(combined.cpclTotal)
+                        + " • " + Logic.formatNumberId(combined.totalMLari) + " m lari",
+                CONTENT_W, 1f));
+        for (Model.WorkType type : first.types) {
+            Logic.RecapTotal r = combined.recapByType.get(type.id);
+            if (r == null) continue;
+            out.add(entry(0, type, type.name + ": selesai "
+                    + Logic.formatNumberId(r.selesaiTotal) + " / "
+                    + Logic.formatNumberId(r.totalBersih) + " m lari"
+                    + " (kiri " + Logic.formatMeters(r.selesaiKiri)
+                    + " + kanan " + Logic.formatMeters(r.selesaiKanan) + ")"
+                    + " • sisa " + Logic.formatNumberId(r.sisaTotal)
+                    + " m lari • " + Logic.formatPercent(r.persenTotal),
+                    r.persenTotal, CONTENT_W, 1f));
+        }
+        out.add(cardHeader(1, "RINGKASAN PER LOKASI",
+                "Strip map, segmen, pengecualian, titik ukur, dan volume tiap lokasi "
+                        + "tetap terpisah pada halaman berikutnya.", CONTENT_W, 1f));
+        Block locTable = new Block();
+        locTable.kind = KIND_COMBINED_TABLE;
+        locTable.cardId = 1;
+        locTable.rows.add(new String[]{"Lokasi", "CPCL", "STA", "Pasangan", "Plesteran", "Acian"});
+        for (Workspace.Location loc : entry.locations) {
+            Model.Project p = loc.project;
+            String[] pct = new String[3];
+            long[] ids = {2, 3, 4};
+            for (int i = 0; i < ids.length; i++) {
+                Model.WorkType type = null;
+                for (Model.WorkType t : p.types) if (t.id == ids[i]) type = t;
+                pct[i] = type == null ? "-" : Logic.formatPercent(recapTotal(p, type).persenTotal);
+            }
+            locTable.rows.add(new String[]{loc.label,
+                    Logic.formatMeters(p.effectiveCpcl()),
+                    Logic.formatSta(p.staStart) + "–" + Logic.formatSta(p.staEnd),
+                    pct[0], pct[1], pct[2]});
+        }
+        locTable.height = locTable.rows.size() * 17f + 10f;
+        out.add(locTable);
+
+        Block materialHead = cardHeader(2, "TOTAL VOLUME & MATERIAL GABUNGAN",
+                "Dihitung per lokasi dengan rata-rata dimensinya masing-masing, "
+                        + "lalu dijumlahkan. Zak total dari total kg semua lokasi.",
+                CONTENT_W, 1f);
+        materialHead.pageBreakBefore = true;
+        out.add(materialHead);
+        Block mat = new Block();
+        mat.kind = KIND_COMBINED_TABLE;
+        mat.cardId = 2;
+        mat.rows.add(new String[]{"Lokasi", "Pasangan Batu", "Plesteran", "Acian",
+                "Batu", "Pasir", "Semen"});
+        for (Workspace.Location loc : entry.locations) {
+            Volume.Result r = Volume.compute(loc.project);
+            mat.rows.add(new String[]{loc.label,
+                    Volume.fmtVol(r.pasanganTotal) + " m³",
+                    Volume.fmtArea(r.plesterTotal) + " m²",
+                    Volume.fmtArea(r.acianTotal) + " m²",
+                    Volume.fmtVol(r.batu) + " m³",
+                    Volume.fmtVol(r.pasirTotal) + " m³",
+                    Volume.fmtKg(r.semenTotalKg) + " kg (" + r.semenZakBulat + " zak)"});
+        }
+        mat.rows.add(new String[]{"TOTAL POKTAN",
+                Volume.fmtVol(combined.pasanganTotal) + " m³",
+                Volume.fmtArea(combined.plesterTotal) + " m²",
+                Volume.fmtArea(combined.acianTotal) + " m²",
+                Volume.fmtVol(combined.batu) + " m³",
+                Volume.fmtVol(combined.pasir) + " m³",
+                Volume.fmtKg(combined.semenKg) + " kg (" + combined.semenZakBulat + " zak)"});
+        mat.height = mat.rows.size() * 17f + 10f;
+        out.add(mat);
+        Block conclusion = new Block();
+        conclusion.kind = KIND_CONCLUSION;
+        conclusion.cardId = 2;
+        conclusion.title = "HASIL AKHIR MATERIAL GABUNGAN";
+        conclusion.rows.add(new String[]{"Batu", Volume.fmtVol(combined.batu) + " m³",
+                "Jumlah semua lokasi"});
+        conclusion.rows.add(new String[]{"Pasir", Volume.fmtVol(combined.pasir) + " m³",
+                "Pasangan + plesteran"});
+        conclusion.rows.add(new String[]{"Semen", Volume.fmtKg(combined.semenKg) + " kg",
+                combined.semenZakBulat + " zak 50 kg dibulatkan ke atas"});
+        conclusion.rows.add(new String[]{"Plesteran", Volume.fmtArea(combined.plesterTotal) + " m²",
+                "Dalam + atas, kiri + kanan"});
+        conclusion.rows.add(new String[]{"Acian", Volume.fmtArea(combined.acianTotal) + " m²",
+                "Dalam + atas, kiri + kanan"});
+        conclusion.height = 30f + conclusion.rows.size() * 18f + 8f;
+        out.add(conclusion);
+        return out;
+    }
+
+    public static int pdfCombinedPages(Workspace.Entry entry) {
+        if (entry == null) return 0;
+        entry.ensureLocations();
+        return entry.locations.size() <= 1 ? 0
+                : paginate(combinedBlocks(entry)).size();
+    }
+
+    public static int pdfPageCount(Workspace.Entry entry) {
+        if (entry == null) return 0;
+        entry.ensureLocations();
+        int total = pdfCombinedPages(entry);
+        for (Workspace.Location loc : entry.locations)
+            total += pdfPageCount(loc.project);
+        return total;
+    }
+
     /** Ukuran PNG ekspor {lebar, tinggi}: strip map + legenda + ringkasan rekap. */
     public static int[] pngSize(Model.Project p) {
         return pngSize(p, PNG_MONITORING);
@@ -672,6 +789,13 @@ public final class ExportPlan {
         float height = titleH + mapH + legendH + exclH + recapH + 70;
         if (mode == PNG_LENGKAP) height += volumeH + 30;
         return new int[]{width, (int) Math.ceil(height)};
+    }
+
+    public static int[] combinedPngSize(Workspace.Entry entry) {
+        float h = 150;
+        for (Block b : combinedBlocks(entry)) h += b.height + 8;
+        float scale = 1800f / PAGE_W;
+        return new int[]{1800, (int) Math.ceil(h * scale)};
     }
 
     public static int locationLines(Model.Project p) {

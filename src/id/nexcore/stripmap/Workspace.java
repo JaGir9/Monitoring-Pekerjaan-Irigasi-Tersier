@@ -9,8 +9,9 @@ import java.util.Map;
  * Banyak pekerjaan/lokasi dalam satu penyimpanan lokal.
  * Logika murni tanpa Android agar migrasi dan isolasi data bisa dites di JVM.
  *
- * Format JSON v3: {"version":3,"activeId":..,"nextEntryId":..,
- *   "projects":[{"id":..,"label":"Pekerjaan 1","project":{...}}]}
+ * Format JSON v4: satu entri Pekerjaan/PokTan dapat berisi banyak
+ * lokasi (Lokasi A, B, C, ...), masing-masing proyek/strip map sendiri.
+ * Format v3/v2/v1 otomatis dimigrasi menjadi Lokasi A.
  * Format v1 (satu proyek datar) otomatis dimigrasi menjadi "Pekerjaan 1",
  * format v2 (banyak pekerjaan tanpa field lokasi/CPCL) terbawa utuh:
  * Field lokasi kosong, dan CPCL
@@ -18,12 +19,177 @@ import java.util.Map;
  */
 public final class Workspace {
 
-    public static class Entry {
+    /** Satu titik/lokasi di dalam satu Pekerjaan/PokTan (v3.5). */
+    public static class Location {
         public long id;
         public String label;
         public Model.Project project;
+        public Location(long id, String label, Model.Project project) {
+            this.id = id; this.label = label; this.project = project;
+        }
+    }
+
+    public static class Entry {
+        public long id;
+        public String label;
+        /** Proyek lokasi aktif; selalu menunjuk salah satu locations. */
+        public Model.Project project;
+        public final List<Location> locations = new ArrayList<>();
+        public long activeLocationId = 1;
+        public long nextLocationId = 2;
+        /** Tampilan SEMUA: total gabungan + kartu semua lokasi. */
+        public boolean showAll = false;
+
         public Entry(long id, String label, Model.Project project) {
             this.id = id; this.label = label; this.project = project;
+            locations.add(new Location(1, "Lokasi A", project));
+            activeLocationId = 1;
+            nextLocationId = 2;
+        }
+
+        public Location activeLocation() {
+            ensureLocations();
+            for (Location loc : locations)
+                if (loc.id == activeLocationId) { project = loc.project; return loc; }
+            Location first = locations.get(0);
+            activeLocationId = first.id;
+            project = first.project;
+            return first;
+        }
+
+        public void ensureLocations() {
+            if (locations.isEmpty()) {
+                if (project == null) project = Model.emptyProject();
+                locations.add(new Location(1, "Lokasi A", project));
+                activeLocationId = 1;
+                nextLocationId = Math.max(nextLocationId, 2);
+            }
+            long max = 0;
+            for (Location loc : locations) max = Math.max(max, loc.id);
+            nextLocationId = Math.max(nextLocationId, max + 1);
+            boolean found = false;
+            for (Location loc : locations) if (loc.id == activeLocationId) found = true;
+            if (!found) activeLocationId = locations.get(0).id;
+            for (Location loc : locations)
+                if (loc.id == activeLocationId) project = loc.project;
+            if (locations.size() <= 1) showAll = false;
+        }
+
+        public boolean setActiveLocation(long locationId) {
+            ensureLocations();
+            for (Location loc : locations) {
+                if (loc.id == locationId) {
+                    activeLocationId = locationId;
+                    project = loc.project;
+                    showAll = false;
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        public String nextLocationLabel() {
+            ensureLocations();
+            for (int i = 0; ; i++) {
+                String candidate = "Lokasi " + locationLetters(i);
+                boolean used = false;
+                for (Location loc : locations)
+                    if (candidate.equalsIgnoreCase(loc.label.trim())) used = true;
+                if (!used) return candidate;
+            }
+        }
+
+        public static String locationLetters(int index) {
+            StringBuilder sb = new StringBuilder();
+            int n = index;
+            do {
+                sb.insert(0, (char) ('A' + (n % 26)));
+                n = n / 26 - 1;
+            } while (n >= 0);
+            return sb.toString();
+        }
+
+        /** Tambah lokasi baru di PokTan yang sama dan jadikan aktif. */
+        public Location addLocation(String label, double cpcl, double staStart) {
+            ensureLocations();
+            Model.Project src = activeLocation().project;
+            Model.Project p = Model.emptyProject();
+            p.name = src.name; p.kabupaten = src.kabupaten;
+            p.kecamatan = src.kecamatan; p.desa = src.desa;
+            p.di = src.di; p.poktan = src.poktan;
+            p.cpcl = cpcl; p.staStart = staStart;
+            p.syncStaEndFromCpcl();
+            p.types = new ArrayList<>();
+            for (Model.WorkType t : src.types) {
+                Model.WorkType copy = new Model.WorkType(t.id, t.name, t.color);
+                copy.defaultColor = t.defaultColor;
+                p.types.add(copy);
+            }
+            p.colorUnfinished = src.colorUnfinished;
+            p.colorExclusion = src.colorExclusion;
+            p.colorUnfilled = src.colorUnfilled;
+            p.nextId = Math.max(100, src.nextId);
+            String clean = label == null || label.trim().isEmpty()
+                    ? nextLocationLabel() : label.trim();
+            Location loc = new Location(nextLocationId++, clean, p);
+            locations.add(loc);
+            activeLocationId = loc.id;
+            project = p;
+            showAll = false;
+            return loc;
+        }
+
+        public boolean deleteLocation(long locationId) {
+            ensureLocations();
+            if (locations.size() <= 1) return false;
+            Location found = null;
+            for (Location loc : locations) if (loc.id == locationId) found = loc;
+            if (found == null) return false;
+            int idx = locations.indexOf(found);
+            locations.remove(idx);
+            if (activeLocationId == locationId) {
+                Location next = locations.get(Math.min(idx, locations.size() - 1));
+                activeLocationId = next.id;
+                project = next.project;
+            }
+            if (locations.size() <= 1) showAll = false;
+            return true;
+        }
+
+        public double totalCpcl() {
+            ensureLocations();
+            double total = 0;
+            for (Location loc : locations) total += loc.project.effectiveCpcl();
+            return total;
+        }
+
+        /** Samakan metadata PokTan + nama/warna jenis ke semua lokasi. */
+        public void syncSharedFieldsFromActive() {
+            ensureLocations();
+            Model.Project src = activeLocation().project;
+            for (Location loc : locations) {
+                Model.Project p = loc.project;
+                if (p == src) continue;
+                p.name = src.name; p.kabupaten = src.kabupaten;
+                p.kecamatan = src.kecamatan; p.desa = src.desa;
+                p.di = src.di; p.poktan = src.poktan;
+                p.colorUnfinished = src.colorUnfinished;
+                p.colorExclusion = src.colorExclusion;
+                p.colorUnfilled = src.colorUnfilled;
+                for (Model.WorkType st : src.types) {
+                    Model.WorkType found = null;
+                    for (Model.WorkType t : p.types) if (t.id == st.id) found = t;
+                    if (found == null) {
+                        Model.WorkType copy = new Model.WorkType(st.id, st.name, st.color);
+                        copy.defaultColor = st.defaultColor;
+                        p.types.add(copy);
+                    } else {
+                        found.name = st.name;
+                        found.color = st.color;
+                        found.defaultColor = st.defaultColor;
+                    }
+                }
+            }
         }
     }
 
@@ -38,7 +204,7 @@ public final class Workspace {
 
     public Model.Project activeProject() {
         Entry e = activeEntry();
-        return e == null ? null : e.project;
+        return e == null ? null : e.activeLocation().project;
     }
 
     public Entry entryById(long id) {
@@ -81,7 +247,16 @@ public final class Workspace {
         String base = src.label + " (salinan)";
         String label = base;
         for (int n = 2; labelUsed(label); n++) label = base + " " + n;
-        Entry copy = new Entry(nextEntryId++, label, deepCopy(src.project));
+        src.ensureLocations();
+        Entry copy = new Entry(nextEntryId++, label,
+                deepCopy(src.locations.get(0).project));
+        copy.locations.clear();
+        for (Location loc : src.locations)
+            copy.locations.add(new Location(loc.id, loc.label, deepCopy(loc.project)));
+        copy.activeLocationId = src.activeLocationId;
+        copy.nextLocationId = src.nextLocationId;
+        copy.showAll = src.showAll;
+        copy.ensureLocations();
         entries.add(entries.indexOf(src) + 1, copy);
         activeId = copy.id;
         return copy;
@@ -111,7 +286,73 @@ public final class Workspace {
     /** Ganti isi pekerjaan aktif saja (reset/kosongkan). */
     public void replaceActiveProject(Model.Project p) {
         Entry e = activeEntry();
-        if (e != null) e.project = p;
+        if (e != null) {
+            Location loc = e.activeLocation();
+            loc.project = p;
+            e.project = p;
+        }
+    }
+
+    /** Total gabungan semua lokasi dalam satu Pekerjaan/PokTan. */
+    public static final class Combined {
+        public double cpclTotal;
+        public double totalMLari;
+        public final java.util.Map<Long, Logic.RecapTotal> recapByType =
+                new LinkedHashMap<>();
+        public double pasanganTotal, plesterTotal, acianTotal;
+        public double batu, pasir, semenKg;
+        public long semenZakBulat;
+    }
+
+    public static Combined combined(Entry entry) {
+        Combined c = new Combined();
+        if (entry == null) return c;
+        entry.ensureLocations();
+        c.cpclTotal = entry.totalCpcl();
+        c.totalMLari = Logic.totalMLari(c.cpclTotal);
+        // Jenis dari lokasi pertama; lokasi lain disinkronkan id/namanya.
+        for (Model.WorkType type : entry.locations.get(0).project.types) {
+            Logic.RecapTotal total = new Logic.RecapTotal();
+            for (Location loc : entry.locations) {
+                Model.Project p = loc.project;
+                Model.WorkType found = null;
+                for (Model.WorkType t : p.types) if (t.id == type.id) found = t;
+                if (found == null) continue;
+                Logic.RecapTotal r = Logic.recapTotal(p.effectiveCpcl(),
+                        p.staStart, p.staEnd,
+                        p.segmentIntervals(Logic.SIDE_LEFT, found.id),
+                        p.segmentIntervals(Logic.SIDE_RIGHT, found.id),
+                        p.exclusionIntervals(Logic.SIDE_LEFT, found.id),
+                        p.exclusionIntervals(Logic.SIDE_RIGHT, found.id));
+                total.cpcl += r.cpcl;
+                total.targetKiriKotor += r.targetKiriKotor;
+                total.targetKananKotor += r.targetKananKotor;
+                total.totalKotor += r.totalKotor;
+                total.pengecualianKiri += r.pengecualianKiri;
+                total.pengecualianKanan += r.pengecualianKanan;
+                total.targetBersihKiri += r.targetBersihKiri;
+                total.targetBersihKanan += r.targetBersihKanan;
+                total.totalBersih += r.totalBersih;
+                total.selesaiKiri += r.selesaiKiri;
+                total.selesaiKanan += r.selesaiKanan;
+                total.selesaiTotal += r.selesaiTotal;
+            }
+            total.sisaTotal = Math.max(0, total.totalBersih - total.selesaiTotal);
+            total.persenTotal = total.totalBersih <= Logic.EPS ? 0
+                    : total.selesaiTotal / total.totalBersih * 100.0;
+            c.recapByType.put(type.id, total);
+        }
+        for (Location loc : entry.locations) {
+            Volume.Result r = Volume.compute(loc.project);
+            c.pasanganTotal += r.pasanganTotal;
+            c.plesterTotal += r.plesterTotal;
+            c.acianTotal += r.acianTotal;
+            c.batu += r.batu;
+            c.pasir += r.pasirTotal;
+            c.semenKg += r.semenTotalKg;
+        }
+        c.semenZakBulat = Volume.zakBulat(c.semenKg);
+        return c;
     }
 
     public static Model.Project deepCopy(Model.Project p) {
@@ -140,7 +381,14 @@ public final class Workspace {
             base = base + "-" + proj;
         }
         if (base.isEmpty()) base = proj;
-        return base.isEmpty() ? "Monitoring-Pekerjaan-Irigasi-Tersier" : base;
+        if (base.isEmpty()) base = "Monitoring-Pekerjaan-Irigasi-Tersier";
+        if (e != null) {
+            e.ensureLocations();
+            if (e.locations.size() > 1)
+                base += e.showAll ? "-Semua-Lokasi"
+                        : "-" + sanitize(e.activeLocation().label);
+        }
+        return base;
     }
 
     static String sanitize(String s) {
@@ -160,7 +408,7 @@ public final class Workspace {
     // ---------- Serialisasi ----------
     public String toJson() {
         Map<String, Object> root = new LinkedHashMap<>();
-        root.put("version", 3);
+        root.put("version", 4);
         root.put("activeId", activeId);
         root.put("nextEntryId", nextEntryId);
         List<Object> arr = new ArrayList<>();
@@ -168,7 +416,21 @@ public final class Workspace {
             Map<String, Object> x = new LinkedHashMap<>();
             x.put("id", e.id);
             x.put("label", e.label);
-            x.put("project", projectToMap(e.project));
+            e.ensureLocations();
+            // "project" dipertahankan sebagai lokasi aktif untuk pembaca lama.
+            x.put("project", projectToMap(e.activeLocation().project));
+            x.put("activeLocationId", e.activeLocationId);
+            x.put("nextLocationId", e.nextLocationId);
+            x.put("showAll", e.showAll);
+            List<Object> locs = new ArrayList<>();
+            for (Location loc : e.locations) {
+                Map<String, Object> lx = new LinkedHashMap<>();
+                lx.put("id", loc.id);
+                lx.put("label", loc.label);
+                lx.put("project", projectToMap(loc.project));
+                locs.add(lx);
+            }
+            x.put("locations", locs);
             arr.add(x);
         }
         root.put("projects", arr);
@@ -214,7 +476,33 @@ public final class Workspace {
                     Model.Project p = proj instanceof Map
                             ? projectFromMap((Map<String, Object>) proj)
                             : Model.emptyProject();
-                    w.entries.add(new Entry(id, label, p));
+                    Entry entry = new Entry(id, label, p);
+                    Object locs = x.get("locations");
+                    if (locs instanceof List && !((List<?>) locs).isEmpty()) {
+                        entry.locations.clear();
+                        for (Object locItem : (List<?>) locs) {
+                            if (!(locItem instanceof Map)) continue;
+                            @SuppressWarnings("unchecked")
+                            Map<String, Object> lx = (Map<String, Object>) locItem;
+                            long locId = (long) num(lx.get("id"),
+                                    entry.locations.size() + 1);
+                            String locLabel = str(lx.get("label"),
+                                    "Lokasi " + Entry.locationLetters(entry.locations.size()));
+                            Object locProj = lx.get("project");
+                            @SuppressWarnings("unchecked")
+                            Model.Project lp = locProj instanceof Map
+                                    ? projectFromMap((Map<String, Object>) locProj)
+                                    : Model.emptyProject();
+                            entry.locations.add(new Location(locId, locLabel, lp));
+                        }
+                        if (entry.locations.isEmpty())
+                            entry.locations.add(new Location(1, "Lokasi A", p));
+                    }
+                    entry.activeLocationId = (long) num(x.get("activeLocationId"), 1);
+                    entry.nextLocationId = (long) num(x.get("nextLocationId"), 2);
+                    entry.showAll = Boolean.TRUE.equals(x.get("showAll"));
+                    entry.ensureLocations();
+                    w.entries.add(entry);
                     maxId = Math.max(maxId, id);
                 }
                 if (w.entries.isEmpty()) return initial();

@@ -19,16 +19,27 @@ sudah tersimpan.
 
 ## Fitur
 
-- **Banyak pekerjaan/lokasi** tersimpan sekaligus tanpa batas buatan
-  (Pekerjaan 1, 2, 3, dan seterusnya). Ketuk untuk membuka, tahan atau
-  tombol ⋮ untuk ganti nama, duplikat, atau hapus. Pemilih pekerjaan
-  berupa dialog dengan pencarian nama/PokTan/D.I./desa/CPCL, tampil
-  maksimal 5 baris, sisanya di-scroll di dalam dialog.
+- **Banyak Pekerjaan/PokTan** tersimpan sekaligus tanpa batas buatan
+  (Pekerjaan 1, 2, 3, dan seterusnya). Di dalam satu PokTan bisa ada
+  **banyak lokasi** (Lokasi A, B, C, D, E, dan seterusnya) tanpa ganti
+  pekerjaan: ketuk tombol lokasi untuk pindah, tombol **+ LOKASI** untuk
+  menambah nama lokasi, CPCL, dan STA awal (STA akhir otomatis), tahan
+  tombol lokasi untuk edit/hapus. Tiap lokasi mempunyai strip map,
+  segmen, pengecualian, titik ukur, dan volume sendiri, jadi STA yang
+  sama-sama mulai 0+000 tidak tercampur. Bila lokasinya lebih dari satu,
+  tombol **SEMUA** menampilkan total gabungan PokTan, hasil akhir
+  material gabungan, lalu kartu rincian tiap lokasi; ketuk kartu lokasi
+  untuk mengisi lokasi itu. Satu lokasi tampilannya tetap seperti
+  sebelumnya tanpa halaman gabungan. Data lama otomatis menjadi Lokasi A.
 - **Data lokasi per pekerjaan**: Nama Pekerjaan, Kabupaten, Kecamatan,
   Desa, D.I., PokTan, CPCL (meter), dan STA awal. CPCL adalah panjang
   saluran satu sisi, jadi target kiri = CPCL, target kanan = CPCL, dan
   **total m lari = 2 × CPCL** dihitung otomatis. STA akhir otomatis
-  STA awal + CPCL.
+  STA awal + CPCL. **STA minus/ke belakang** didukung penuh, misalnya
+  STA awal `-0+100`, CPCL 300 m, STA akhir `0+200`; segmen,
+  pengecualian, titik ukur (`-0` + `050` = STA `-0+050`), strip map,
+  Detail Per 5 m, dan ekspor berjalan melewati 0+000 tanpa mengubah
+  rumus panjang/volume/material.
 - **Strip map kiri–kanan** per jenis pekerjaan dengan warna berbeda dan
   legenda otomatis. Jenis bawaan: **Galian Tanah** (cokelat),
   **Pasangan Batu** (oranye), **Plesteran** (biru), **Acian** (hijau).
@@ -138,7 +149,11 @@ sudah tersimpan.
     legenda warna, penjelasan pengecualian bernomor, ringkasan rekap
     visual), Volume (detail volume terpasang saja), atau Lengkap
     (keduanya).
-  - **PDF A4 landscape** — halaman strip map + legenda + penjelasan
+  - **PDF A4 landscape** — bila satu PokTan berisi lebih dari satu
+    lokasi, dua halaman depan adalah ringkasan gabungan dan total
+    volume/material per Lokasi A/B/C/D/E yang dijumlahkan ke TOTAL
+    POKTAN (zak dari total kg), lalu detail tiap lokasi. Satu lokasi
+    langsung halaman strip map + legenda + penjelasan
     pengecualian, halaman rekap berkartu, halaman detail volume
     terpasang (tabel titik STA + sket tipikal rata-rata, hasil,
     material), halaman **Detail Rumus & Koefisien** numerik, lalu
@@ -151,9 +166,11 @@ sudah tersimpan.
     detailnya 4 halaman (0+000–0+050, 0+050–0+100, 0+100–0+150,
     0+150–0+200); daftar pengecualian/titik yang sangat banyak lanjut
     ke halaman tersendiri.
-  - **Excel (.xlsx) berumus menyeluruh** — 8 sheet (Lokasi, Segmen,
+  - **Excel (.xlsx) berumus menyeluruh** — satu lokasi 8 sheet
+    (Lokasi, Segmen,
     Pengecualian, Rekap, Volume, Sisa & Celah, Legenda & Warna,
-    Petunjuk). Di semua sheet **sel kuning tinggal isi** menyesuaikan
+    Petunjuk); multi-lokasi diawali sheet **Gabungan** berumus, lalu
+    8 sheet per lokasi berawalan A/B/C dan seterusnya. Di semua sheet **sel kuning tinggal isi** menyesuaikan
     lapangan (dengan daftar turun Sisi/Jenis/tinggi plester-acian
     H saja / H + t / Manual) dan **sel hijau rumus hidup jangan
     ditimpa**, lengkap dengan baris kosong berumus siap tambah data:

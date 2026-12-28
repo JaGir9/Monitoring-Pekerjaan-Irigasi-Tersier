@@ -59,7 +59,9 @@ public final class ExportRenderer {
 
     private static void footer(Canvas c, Model.Project p, String label, int pageNo) {
         Paint pnt = paint(GREY, 9f, false);
-        String left = Model.exportTitle(p) + (p.locationShort().isEmpty() ? "" : " • " + p.locationShort())
+        String left = Model.exportTitle(p)
+                + (label == null || label.isEmpty() ? "" : " • " + label)
+                + (p.locationShort().isEmpty() ? "" : " • " + p.locationShort())
                 + " • Monitoring Pekerjaan Irigasi Tersier";
         drawFitted(c, left, ExportPlan.MARGIN, ExportPlan.PAGE_H - 18, pnt,
                 ExportPlan.CONTENT_W - 110);
@@ -73,6 +75,49 @@ public final class ExportRenderer {
         return ExportPlan.pdfPageCount(p);
     }
 
+    public static int pdfPageCount(Workspace.Entry entry) {
+        return ExportPlan.pdfPageCount(entry);
+    }
+
+    /** PDF multi-lokasi: gabungan di depan, lalu detail tiap lokasi. */
+    public static void drawPdfPage(Canvas c, Workspace.Entry entry,
+                                   boolean cumulative, int pageIndex) {
+        entry.ensureLocations();
+        if (entry.locations.size() <= 1) {
+            drawPdfPage(c, entry.activeLocation().project, entry.label,
+                    cumulative, pageIndex);
+            return;
+        }
+        int combinedPages = ExportPlan.pdfCombinedPages(entry);
+        if (pageIndex < combinedPages) {
+            c.drawColor(BG);
+            Model.Project first = entry.locations.get(0).project;
+            drawFitted(c, pageIndex == 0
+                            ? "Ringkasan Gabungan — " + Model.exportTitle(first)
+                            : "Total Volume & Material Gabungan — " + Model.exportTitle(first),
+                    ExportPlan.MARGIN, 52, paint(DARK_GREEN, 19f, true),
+                    ExportPlan.CONTENT_W);
+            drawFitted(c, entry.label + " • " + first.locationShort()
+                            + " • total di depan, rincian lokasi sesudahnya",
+                    ExportPlan.MARGIN, 70, paint(GREY, 10.5f, false),
+                    ExportPlan.CONTENT_W);
+            drawBlockPage(c, ExportPlan.paginate(ExportPlan.combinedBlocks(entry)),
+                    pageIndex);
+            footer(c, first, entry.label + " • SEMUA LOKASI", pageIndex + 1);
+            return;
+        }
+        int remaining = pageIndex - combinedPages;
+        for (Workspace.Location loc : entry.locations) {
+            int pages = ExportPlan.pdfPageCount(loc.project);
+            if (remaining < pages) {
+                drawPdfPage(c, loc.project, entry.label + " • " + loc.label,
+                        cumulative, remaining, pageIndex + 1);
+                return;
+            }
+            remaining -= pages;
+        }
+    }
+
     /**
      * Gambar satu halaman PDF (0 = strip map, lalu halaman lanjutan
      * penjelasan pengecualian bila sangat banyak, berikutnya rekap,
@@ -81,6 +126,12 @@ public final class ExportRenderer {
      */
     public static void drawPdfPage(Canvas c, Model.Project p, String label,
                                    boolean cumulative, int pageIndex) {
+        drawPdfPage(c, p, label, cumulative, pageIndex, pageIndex + 1);
+    }
+
+    private static void drawPdfPage(Canvas c, Model.Project p, String label,
+                                    boolean cumulative, int pageIndex,
+                                    int footerPageNo) {
         c.drawColor(BG);
         int cont = ExportPlan.pdfExclusionContinuationPages(p);
         int recapPages = ExportPlan.paginate(ExportPlan.recapBlocks(p)).size();
@@ -93,7 +144,7 @@ public final class ExportRenderer {
             drawVolumePage(c, p, pageIndex - cont - recapPages - 1);
         else drawDetailPage(c, p, cumulative,
                 pageIndex - cont - recapPages - volumePages - 1);
-        footer(c, p, label, pageIndex + 1);
+        footer(c, p, label, footerPageNo);
     }
 
     private static List<String[]> locationFields(Model.Project p) {
@@ -123,7 +174,8 @@ public final class ExportRenderer {
         float x = ExportPlan.MARGIN, w = ExportPlan.CONTENT_W;
         drawFitted(c, Model.exportTitle(p),
                 x, 52, paint(DARK_GREEN, 21f, true), w);
-        c.drawText("Strip map pekerjaan irigasi • Tampilan: "
+        c.drawText((label == null || label.isEmpty() ? "" : label + " • ")
+                        + "Strip map pekerjaan irigasi • Tampilan: "
                         + (cumulative ? "Keseluruhan (kumulatif, yang nyambung digabung)"
                                 : "Per Tanggal Update"),
                 x, 70, paint(GREY, 10.5f, false));
@@ -461,6 +513,39 @@ public final class ExportRenderer {
                     paint(GREY, 9f * scale, false), bw);
         } else if (b.kind == ExportPlan.KIND_SKETCH) {
             drawSketchBlock(c, b, x, y, width, scale);
+        } else if (b.kind == ExportPlan.KIND_COMBINED_TABLE) {
+            float bx = x + 14 * scale, bw = width - 28 * scale;
+            int cols = b.rows.isEmpty() ? 1 : b.rows.get(0).length;
+            float firstW = bw * 0.16f;
+            float colW = (bw - firstW) / Math.max(1, cols - 1);
+            float rowH = 17f * scale;
+            for (int i = 0; i < b.rows.size(); i++) {
+                String[] row = b.rows.get(i);
+                float ry = y + 5 * scale + i * rowH;
+                boolean total = i == b.rows.size() - 1 && row[0].startsWith("TOTAL");
+                Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+                bg.setStyle(Paint.Style.FILL);
+                bg.setColor(i == 0 ? DARK_GREEN : total ? 0xFFE8F5E9
+                        : (i % 2 == 0 ? Color.WHITE : 0xFFF1F8F1));
+                c.drawRect(new RectF(bx, ry, bx + bw, ry + rowH), bg);
+                float cx = bx;
+                for (int col = 0; col < cols && col < row.length; col++) {
+                    float cw = col == 0 ? firstW : colW;
+                    Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+                    border.setStyle(Paint.Style.STROKE);
+                    border.setStrokeWidth(Math.max(0.7f, 0.7f * scale));
+                    border.setColor(0xFFB0BEC5);
+                    c.drawRect(new RectF(cx, ry, cx + cw, ry + rowH), border);
+                    Paint tp = paint(i == 0 ? Color.WHITE : INK,
+                            9.5f * scale, i == 0 || col == 0 || total);
+                    String value = row[col];
+                    float tx = col == 0 ? cx + 8 * scale
+                            : cx + cw - 8 * scale - tp.measureText(value);
+                    drawFitted(c, value, Math.max(cx + 4 * scale, tx),
+                            ry + 12f * scale, tp, cw - 10 * scale);
+                    cx += cw;
+                }
+            }
         } else if (b.kind == ExportPlan.KIND_TABLE) {
             float bx = x + 14 * scale, bw = width - 28 * scale;
             float labelW = bw * 0.46f;
@@ -798,6 +883,49 @@ public final class ExportRenderer {
 
     public static int[] pngSize(Model.Project p, int mode) {
         return ExportPlan.pngSize(p, mode);
+    }
+
+    public static int[] combinedPngSize(Workspace.Entry entry) {
+        return ExportPlan.combinedPngSize(entry);
+    }
+
+    /** PNG SEMUA: total gabungan + material per lokasi di depan. */
+    public static void drawCombinedPng(Canvas c, Workspace.Entry entry) {
+        entry.ensureLocations();
+        Model.Project first = entry.locations.get(0).project;
+        c.drawColor(BG);
+        float scale = 1800f / ExportPlan.PAGE_W;
+        c.save();
+        c.scale(scale, scale);
+        drawFitted(c, "Ringkasan Gabungan — " + Model.exportTitle(first),
+                ExportPlan.MARGIN, 52, paint(DARK_GREEN, 21f, true),
+                ExportPlan.CONTENT_W);
+        drawFitted(c, entry.label + " • " + first.locationShort()
+                        + " • SEMUA LOKASI",
+                ExportPlan.MARGIN, 74, paint(GREY, 11f, false),
+                ExportPlan.CONTENT_W);
+        float y = 92;
+        List<ExportPlan.Block> blocks = ExportPlan.combinedBlocks(entry);
+        int i = 0;
+        while (i < blocks.size()) {
+            int cardId = blocks.get(i).cardId;
+            int j = i;
+            float h = 0;
+            while (j < blocks.size() && blocks.get(j).cardId == cardId) {
+                h += blocks.get(j).height;
+                j++;
+            }
+            card(c, ExportPlan.MARGIN, y, ExportPlan.CONTENT_W, h + 8, 10);
+            float by = y + 4;
+            for (int k = i; k < j; k++) {
+                drawBlock(c, blocks.get(k), ExportPlan.MARGIN, by,
+                        ExportPlan.CONTENT_W, 1f);
+                by += blocks.get(k).height;
+            }
+            y += h + 20;
+            i = j;
+        }
+        c.restore();
     }
 
     /** PNG Monitoring: kepala lokasi + strip map + legenda + ringkasan rekap. */

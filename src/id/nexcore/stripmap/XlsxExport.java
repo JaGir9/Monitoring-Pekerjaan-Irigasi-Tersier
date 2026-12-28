@@ -42,6 +42,13 @@ public final class XlsxExport {
     private static final int EXC_EXTRA_ROWS = 20;
     private static final int LOK_CPCL_ROW = 9;
     private static final int LOK_STA_AWAL_ROW = 10;
+    private static String sheetPrefix = "";
+
+    private static String sheetName(String base) { return sheetPrefix + base; }
+    private static String sheetRef(String base) {
+        String name = sheetName(base);
+        return name.matches("[A-Za-z0-9_]+") ? name : "'" + name.replace("'", "''") + "'";
+    }
 
     // ---------- Model sel/sheet sederhana ----------
     private static final class Cell {
@@ -288,10 +295,11 @@ public final class XlsxExport {
 
     /** Rumus teks STA dari meter: 69,8 -> 0+069,8. */
     private static String staTextFormula(String cellRef) {
-        return "IF(" + cellRef + "=\"\",\"\",INT(" + cellRef + "/1000)&\"+\"&TEXT(INT(MOD("
-                + cellRef + ",1000)),\"000\")&IF(ROUND(MOD(" + cellRef
-                + ",1),3)=0,\"\",\",\"&SUBSTITUTE(TEXT(ROUND(MOD(" + cellRef
-                + ",1),3),\"0.###\"),\"0.\",\"\")))";
+        String a = "ABS(" + cellRef + ")";
+        return "IF(" + cellRef + "=\"\",\"\",IF(" + cellRef + "<0,\"-\",\"\")&INT(" + a
+                + "/1000)&\"+\"&TEXT(INT(MOD(" + a + ",1000)),\"000\")"
+                + "&IF(ROUND(MOD(" + a + ",1),3)=0,\"\",\",\""
+                + "&SUBSTITUTE(TEXT(ROUND(MOD(" + a + ",1),3),\"0.###\"),\"0.\",\"\")))";
     }
 
     /** Serial tanggal Excel dari ISO yyyy-MM-dd (tanpa java.time, minSdk 24). */
@@ -326,18 +334,165 @@ public final class XlsxExport {
     }
 
     // ---------- Bangun workbook ----------
-    public static byte[] build(Model.Project p, String label, boolean cumulative)
-            throws IOException {
-        Styles st = new Styles();
+    private static List<Sheet> sheetsFor(Model.Project p, boolean cumulative,
+                                         Styles st, String prefix, String title) {
+        sheetPrefix = prefix;
         List<Sheet> sheets = new ArrayList<>();
-        sheets.add(sheetLokasi(p, Model.exportTitle(p), cumulative, st));
+        sheets.add(sheetLokasi(p, title, cumulative, st));
         sheets.add(sheetSegmen(p, st));
         sheets.add(sheetPengecualian(p, st));
-        sheets.add(sheetRekap(p, Model.exportTitle(p), st));
-        sheets.add(sheetVolume(p, Model.exportTitle(p), st));
+        sheets.add(sheetRekap(p, title, st));
+        sheets.add(sheetVolume(p, title, st));
         sheets.add(sheetSisa(p, st));
         sheets.add(sheetLegenda(p, st));
         sheets.add(sheetPetunjuk(p, st));
+        sheetPrefix = "";
+        return sheets;
+    }
+
+    private static String volumeLookup(String prefix, String label, String col) {
+        sheetPrefix = prefix;
+        String ref = sheetRef("Volume");
+        sheetPrefix = "";
+        return "IFERROR(INDEX(" + ref + "!$" + col + ":$" + col
+                + ",MATCH(\"" + label + "\"," + ref + "!$A:$A,0)),0)";
+    }
+
+    private static Sheet sheetGabungan(Workspace.Entry entry, Styles st) {
+        entry.ensureLocations();
+        Workspace.Combined combined = Workspace.combined(entry);
+        Model.Project first = entry.locations.get(0).project;
+        Sheet s = new Sheet("Gabungan");
+        s.colWidths = new double[]{24, 16, 18, 18, 16, 16, 22};
+        s.freezeRow = 3;
+        titleBlock(s, st, "RINGKASAN GABUNGAN — " + Model.exportTitle(first),
+                entry.label + " • " + first.locationShort() + " • "
+                        + entry.locations.size() + " lokasi. Total di depan; "
+                        + "detail tiap lokasi pada sheet berawalan A/B/C dan seterusnya. "
+                        + "Sel hijau berumus dari sheet lokasi.", 7);
+        int r = 4;
+        s.put(r, 1, Cell.text("CPCL total (m)", st.label()));
+        StringBuilder cpclFormula = new StringBuilder();
+        for (int i = 0; i < entry.locations.size(); i++) {
+            if (i > 0) cpclFormula.append("+");
+            sheetPrefix = Workspace.Entry.locationLetters(i) + " ";
+            cpclFormula.append(sheetRef("Lokasi")).append("!$B$").append(LOK_CPCL_ROW);
+        }
+        sheetPrefix = "";
+        s.put(r, 2, Cell.formula(cpclFormula.toString(), combined.cpclTotal, st.formula()));
+        s.put(r + 1, 1, Cell.text("Total m lari", st.label()));
+        s.put(r + 1, 2, Cell.formula("2*B" + r, combined.totalMLari, st.formula()));
+        r += 3;
+        s.put(r, 1, Cell.text("Progres gabungan per jenis", st.label()));
+        s.merge(r, 1, r, 7); r++;
+        headerRow(s, st, r, "Jenis", "Selesai (m lari)", "Target bersih (m lari)",
+                "Sisa (m lari)", "Progres", "", ""); r++;
+        int typeStart = r;
+        for (int ti = 0; ti < first.types.size(); ti++) {
+            Model.WorkType type = first.types.get(ti);
+            Logic.RecapTotal total = combined.recapByType.get(type.id);
+            StringBuilder done = new StringBuilder(), target = new StringBuilder();
+            for (int i = 0; i < entry.locations.size(); i++) {
+                if (i > 0) { done.append("+"); target.append("+"); }
+                sheetPrefix = Workspace.Entry.locationLetters(i) + " ";
+                String ref = sheetRef("Rekap");
+                done.append(ref).append("!E").append(7 + ti);
+                target.append(ref).append("!H").append(7 + ti);
+            }
+            sheetPrefix = "";
+            s.put(r, 1, Cell.text(type.name, st.typeName(type.color)));
+            s.put(r, 2, Cell.formula(done.toString(),
+                    total == null ? 0 : total.selesaiTotal, st.formula()));
+            s.put(r, 3, Cell.formula(target.toString(),
+                    total == null ? 0 : total.totalBersih, st.formula()));
+            s.put(r, 4, Cell.formula("MAX(0,C" + r + "-B" + r + ")",
+                    total == null ? 0 : total.sisaTotal, st.formula()));
+            s.put(r, 5, Cell.formula("IF(C" + r + "=0,0,B" + r + "/C" + r + ")",
+                    total == null || total.totalBersih <= 0 ? 0
+                            : total.selesaiTotal / total.totalBersih, st.formulaPct()));
+            r++;
+        }
+        if (!first.types.isEmpty()) s.dataBars.add("E" + typeStart + ":E" + (r - 1));
+        r++;
+        s.put(r, 1, Cell.text("TOTAL VOLUME & MATERIAL GABUNGAN", st.label()));
+        s.merge(r, 1, r, 7); r++;
+        headerRow(s, st, r, "Lokasi", "Pasangan Batu (m³)", "Plesteran (m²)",
+                "Acian (m²)", "Batu (m³)", "Pasir (m³)", "Semen (kg)"); r++;
+        int matStart = r;
+        String[][] lookups = {
+                {"Volume Pasangan Batu (m³)", "F"},
+                {"Volume Plesteran (m²)", "D"},
+                {"Volume Acian (m²)", "D"},
+                {"Volume Batu (m³)", "D"},
+                {"Volume Pasir (m³)", "D"},
+                {"Volume Semen (kg)", "D"}};
+        for (int i = 0; i < entry.locations.size(); i++) {
+            Workspace.Location loc = entry.locations.get(i);
+            Volume.Result vr = Volume.compute(loc.project);
+            double[] vals = {vr.pasanganTotal, vr.plesterTotal, vr.acianTotal,
+                    vr.batu, vr.pasirTotal, vr.semenTotalKg};
+            String prefix = Workspace.Entry.locationLetters(i) + " ";
+            s.put(r, 1, Cell.text(loc.label, st.label()));
+            for (int c = 0; c < lookups.length; c++)
+                s.put(r, c + 2, Cell.formula(
+                        volumeLookup(prefix, lookups[c][0], lookups[c][1]),
+                        vals[c], st.formula3()));
+            r++;
+        }
+        int matEnd = r - 1;
+        double[] totals = {combined.pasanganTotal, combined.plesterTotal,
+                combined.acianTotal, combined.batu, combined.pasir, combined.semenKg};
+        s.put(r, 1, Cell.text("TOTAL POKTAN", st.label()));
+        for (int c = 0; c < totals.length; c++) {
+            String col = colName(c + 2);
+            s.put(r, c + 2, Cell.formula("SUM(" + col + matStart + ":" + col + matEnd + ")",
+                    totals[c], st.formula3()));
+        }
+        int totalRow = r; r += 2;
+        s.put(r, 1, Cell.text("HASIL AKHIR MATERIAL GABUNGAN", st.label()));
+        s.merge(r, 1, r, 7); r++;
+        String[][] hasil = {{"Batu (m³)", "E"}, {"Pasir (m³)", "F"},
+                {"Semen (kg)", "G"}, {"Plesteran (m²)", "C"}, {"Acian (m²)", "D"}};
+        double[] hasilVals = {combined.batu, combined.pasir, combined.semenKg,
+                combined.plesterTotal, combined.acianTotal};
+        for (int i = 0; i < hasil.length; i++) {
+            s.put(r, 1, Cell.text(hasil[i][0], st.label()));
+            s.put(r, 2, Cell.formula(hasil[i][1] + totalRow, hasilVals[i], st.formula3()));
+            r++;
+        }
+        s.put(r, 1, Cell.text("Semen (zak dibulatkan ke atas)", st.label()));
+        s.put(r, 2, Cell.formula("ROUNDUP(G" + totalRow + "/50,0)",
+                combined.semenZakBulat, st.formula()));
+        s.put(r, 3, Cell.text("Dari total kg semua lokasi, baru dibulatkan.", st.note()));
+        return s;
+    }
+
+    public static byte[] build(Workspace.Entry entry, boolean cumulative)
+            throws IOException {
+        entry.ensureLocations();
+        if (entry.locations.size() <= 1)
+            return build(entry.activeLocation().project, entry.label, cumulative);
+        Styles st = new Styles();
+        List<Sheet> sheets = new ArrayList<>();
+        sheets.add(sheetGabungan(entry, st));
+        for (int i = 0; i < entry.locations.size(); i++) {
+            Workspace.Location loc = entry.locations.get(i);
+            String prefix = Workspace.Entry.locationLetters(i) + " ";
+            sheets.addAll(sheetsFor(loc.project, cumulative, st, prefix,
+                    Model.exportTitle(loc.project) + " — " + loc.label));
+        }
+        return writeWorkbook(entry.locations.get(0).project, sheets, st);
+    }
+
+    public static byte[] build(Model.Project p, String label, boolean cumulative)
+            throws IOException {
+        Styles st = new Styles();
+        List<Sheet> sheets = sheetsFor(p, cumulative, st, "", Model.exportTitle(p));
+        return writeWorkbook(p, sheets, st);
+    }
+
+    private static byte[] writeWorkbook(Model.Project p, List<Sheet> sheets, Styles st)
+            throws IOException {
 
         ByteArrayOutputStream bos = new ByteArrayOutputStream();
         try (ZipOutputStream zip = new ZipOutputStream(bos, StandardCharsets.UTF_8)) {
@@ -528,7 +683,7 @@ public final class XlsxExport {
     // ---------- Sheet Lokasi ----------
     private static Sheet sheetLokasi(Model.Project p, String label, boolean cumulative,
                                      Styles st) {
-        Sheet s = new Sheet("Lokasi");
+        Sheet s = new Sheet(sheetName("Lokasi"));
         s.colWidths = new double[]{24, 42, 62};
         s.freezeRow = 3;
         titleBlock(s, st, "LOKASI PEKERJAAN — " + label,
@@ -598,7 +753,7 @@ public final class XlsxExport {
 
     // ---------- Sheet Segmen ----------
     private static Sheet sheetSegmen(Model.Project p, Styles st) {
-        Sheet s = new Sheet("Segmen");
+        Sheet s = new Sheet(sheetName("Segmen"));
         s.colWidths = new double[]{6, 12, 20, 15, 15, 14, 15, 34, 14, 14, 30};
         s.freezeRow = SEG_FIRST_ROW;
         s.printTitleRows = SEG_HEADER_ROW;
@@ -698,7 +853,7 @@ public final class XlsxExport {
 
     // ---------- Sheet Pengecualian ----------
     private static Sheet sheetPengecualian(Model.Project p, Styles st) {
-        Sheet s = new Sheet("Pengecualian");
+        Sheet s = new Sheet(sheetName("Pengecualian"));
         int flagFirstCol = 12; // L (K = Rentang STA rumus)
         double[] widths = new double[flagFirstCol - 1 + p.types.size()];
         double[] base = {6, 24, 12, 34, 15, 15, 14, 34, 14, 14, 32};
@@ -807,7 +962,7 @@ public final class XlsxExport {
 
     // ---------- Sheet Rekap ----------
     private static Sheet sheetRekap(Model.Project p, String label, Styles st) {
-        Sheet s = new Sheet("Rekap");
+        Sheet s = new Sheet(sheetName("Rekap"));
         s.colWidths = new double[]{9, 22, 16, 16, 17, 17, 17, 18, 15, 13};
         s.freezeRow = 3;
         s.printTitleRows = 2;
@@ -825,11 +980,11 @@ public final class XlsxExport {
         s.put(r, 1, Cell.text("Total m Lari (Kiri + Kanan)", st.label()));
         s.merge(r, 1, r, 10);
         s.put(r + 1, 1, Cell.formulaText(
-                "\"CPCL \"&TEXT(Lokasi!$B$" + LOK_CPCL_ROW + ",\"#,##0.##\")&\" m"
-                        + " • target kiri \"&TEXT(Lokasi!$B$" + LOK_CPCL_ROW
-                        + ",\"#,##0.##\")&\" m • target kanan \"&TEXT(Lokasi!$B$"
+                "\"CPCL \"&TEXT(" + sheetRef("Lokasi") + "!$B$" + LOK_CPCL_ROW + ",\"#,##0.##\")&\" m"
+                        + " • target kiri \"&TEXT(" + sheetRef("Lokasi") + "!$B$" + LOK_CPCL_ROW
+                        + ",\"#,##0.##\")&\" m • target kanan \"&TEXT(" + sheetRef("Lokasi") + "!$B$"
                         + LOK_CPCL_ROW + ",\"#,##0.##\")&\" m • Total target kotor \""
-                        + "&TEXT(2*Lokasi!$B$" + LOK_CPCL_ROW
+                        + "&TEXT(2*" + sheetRef("Lokasi") + "!$B$" + LOK_CPCL_ROW
                         + ",\"#,##0.##\")&\" m lari (rumus dari Lokasi)\"",
                 "CPCL " + Logic.formatMeters(cpcl)
                         + " • target kiri " + Logic.formatMeters(cpcl)
@@ -862,7 +1017,7 @@ public final class XlsxExport {
             s.put(row, 5, Cell.formula("C" + row + "+D" + row, done, st.formula()));
             s.put(row, 6, Cell.formula(excFormula(flagCol, excLast, "Kiri"), excL, st.formula()));
             s.put(row, 7, Cell.formula(excFormula(flagCol, excLast, "Kanan"), excR, st.formula()));
-            s.put(row, 8, Cell.formula("MAX(0,2*Lokasi!$B$" + LOK_CPCL_ROW
+            s.put(row, 8, Cell.formula("MAX(0,2*" + sheetRef("Lokasi") + "!$B$" + LOK_CPCL_ROW
                     + "-F" + row + "-G" + row + ")", target, st.formula()));
             s.put(row, 9, Cell.formula("MAX(0,H" + row + "-E" + row + ")", sisa, st.formula()));
             s.put(row, 10, Cell.formula("IF(H" + row + "=0,0,E" + row + "/H" + row + ")",
@@ -908,7 +1063,7 @@ public final class XlsxExport {
                 s.put(row, 2, Cell.text(t.name, st.typeName(t.color)));
                 s.put(row, 3, Cell.formula((left ? "C" : "D") + totalRow, done, st.formula()));
                 s.put(row, 5, Cell.formula((left ? "F" : "G") + totalRow, exc, st.formula()));
-                s.put(row, 6, Cell.formula("MAX(0,Lokasi!$B$" + LOK_CPCL_ROW
+                s.put(row, 6, Cell.formula("MAX(0," + sheetRef("Lokasi") + "!$B$" + LOK_CPCL_ROW
                         + "-E" + row + ")", target, st.formula()));
                 s.put(row, 4, Cell.formula("MAX(0,F" + row + "-C" + row + ")",
                         belum, st.formula()));
@@ -924,16 +1079,16 @@ public final class XlsxExport {
     }
 
     private static String sumifsDone(int row, String side) {
-        return "SUMIFS(Segmen!$F:$F,Segmen!$C:$C,$B" + row + ",Segmen!$B:$B,\"" + side
-                + "\")+SUMIFS(Segmen!$F:$F,Segmen!$C:$C,$B" + row
-                + ",Segmen!$B:$B,\"Keduanya\")";
+        return "SUMIFS(" + sheetRef("Segmen") + "!$F:$F," + sheetRef("Segmen") + "!$C:$C,$B" + row + "," + sheetRef("Segmen") + "!$B:$B,\"" + side
+                + "\")+SUMIFS(" + sheetRef("Segmen") + "!$F:$F," + sheetRef("Segmen") + "!$C:$C,$B" + row
+                + "," + sheetRef("Segmen") + "!$B:$B,\"Keduanya\")";
     }
 
     private static String excFormula(String flagCol, int excLast, String side) {
-        return "SUMPRODUCT((((Pengecualian!$C$" + EXC_FIRST_ROW + ":$C$" + excLast
-                + "=\"" + side + "\")+(Pengecualian!$C$" + EXC_FIRST_ROW + ":$C$" + excLast
-                + "=\"Keduanya\"))>0)*Pengecualian!" + flagCol + "$" + EXC_FIRST_ROW
-                + ":" + flagCol + "$" + excLast + "*Pengecualian!$G$" + EXC_FIRST_ROW
+        return "SUMPRODUCT((((" + sheetRef("Pengecualian") + "!$C$" + EXC_FIRST_ROW + ":$C$" + excLast
+                + "=\"" + side + "\")+(" + sheetRef("Pengecualian") + "!$C$" + EXC_FIRST_ROW + ":$C$" + excLast
+                + "=\"Keduanya\"))>0)*" + sheetRef("Pengecualian") + "!" + flagCol + "$" + EXC_FIRST_ROW
+                + ":" + flagCol + "$" + excLast + "*" + sheetRef("Pengecualian") + "!$G$" + EXC_FIRST_ROW
                 + ":$G$" + excLast + ")";
     }
 
@@ -948,7 +1103,7 @@ public final class XlsxExport {
      * mengubah rata-rata, volume, dan material.
      */
     private static Sheet sheetVolume(Model.Project p, String label, Styles st) {
-        Sheet s = new Sheet("Volume");
+        Sheet s = new Sheet(sheetName("Volume"));
         s.colWidths = new double[]{6, 20, 14, 11, 11, 11, 11, 11, 11, 11, 11, 18};
         s.freezeRow = 5;
         s.printTitleRows = 4;
@@ -1400,8 +1555,8 @@ public final class XlsxExport {
         s.put(row, 1, Cell.text(label, st.label()));
         s.merge(row, 1, row, 3);
         s.put(row, 4, Cell.formula(
-                "IFERROR(INDEX(Rekap!$" + rekapCol + ":$" + rekapCol
-                        + ",MATCH($D$" + jenisRow + ",Rekap!$B:$B,0)),0)",
+                "IFERROR(INDEX(" + sheetRef("Rekap") + "!$" + rekapCol + ":$" + rekapCol
+                        + ",MATCH($D$" + jenisRow + "," + sheetRef("Rekap") + "!$B:$B,0)),0)",
                 autoCached, st.formula()));
         s.put(row, 5, override == null ? Cell.blank(st.inputNum())
                 : Cell.num(override, st.inputNum()));
@@ -1437,7 +1592,7 @@ public final class XlsxExport {
 
     // ---------- Sheet Sisa & Celah ----------
     private static Sheet sheetSisa(Model.Project p, Styles st) {
-        Sheet s = new Sheet("Sisa & Celah");
+        Sheet s = new Sheet(sheetName("Sisa & Celah"));
         s.colWidths = new double[]{22, 12, 24, 30, 15, 15, 14, 26, 34};
         s.freezeRow = 4;
         s.printTitleRows = 3;
@@ -1557,15 +1712,16 @@ public final class XlsxExport {
     }
 
     private static String staExpr(String ref) {
-        return "(INT(" + ref + "/1000)&\"+\"&TEXT(INT(MOD(" + ref
-                + ",1000)),\"000\")&IF(ROUND(MOD(" + ref
-                + ",1),3)=0,\"\",\",\"&SUBSTITUTE(TEXT(ROUND(MOD(" + ref
-                + ",1),3),\"0.###\"),\"0.\",\"\")))";
+        String a = "ABS(" + ref + ")";
+        return "(IF(" + ref + "<0,\"-\",\"\")&INT(" + a + "/1000)&\"+\""
+                + "&TEXT(INT(MOD(" + a + ",1000)),\"000\")"
+                + "&IF(ROUND(MOD(" + a + ",1),3)=0,\"\",\",\""
+                + "&SUBSTITUTE(TEXT(ROUND(MOD(" + a + ",1),3),\"0.###\"),\"0.\",\"\")))";
     }
 
     // ---------- Sheet Legenda & Warna ----------
     private static Sheet sheetLegenda(Model.Project p, Styles st) {
-        Sheet s = new Sheet("Legenda & Warna");
+        Sheet s = new Sheet(sheetName("Legenda & Warna"));
         s.colWidths = new double[]{14, 34, 16, 58};
         s.freezeRow = 4;
         titleBlock(s, st, "LEGENDA & WARNA",
@@ -1578,7 +1734,7 @@ public final class XlsxExport {
             Model.WorkType t = p.types.get(ti);
             s.put(r, 1, Cell.blank(st.swatch(t.color)));
             // Baris jenis tabel Total m Lari di Rekap mulai baris 7.
-            s.put(r, 2, Cell.formulaText("Rekap!B" + (7 + ti), t.name,
+            s.put(r, 2, Cell.formulaText(sheetRef("Rekap") + "!B" + (7 + ti), t.name,
                     st.formulaText()));
             s.put(r, 3, Cell.text(Logic.toHexColor(t.color), st.center()));
             s.put(r, 4, Cell.text("Jenis pekerjaan; warna bisa diganti di aplikasi "
@@ -1615,7 +1771,7 @@ public final class XlsxExport {
 
     // ---------- Sheet Petunjuk ----------
     private static Sheet sheetPetunjuk(Model.Project p, Styles st) {
-        Sheet s = new Sheet("Petunjuk");
+        Sheet s = new Sheet(sheetName("Petunjuk"));
         s.colWidths = new double[]{110};
         titleBlock(s, st, "PETUNJUK EDIT MANUAL DI EXCEL",
                 "File ini dibuat otomatis dari aplikasi Monitoring Pekerjaan Irigasi Tersier dan bisa "

@@ -73,6 +73,8 @@ public class MainActivity extends Activity {
     private float savedPxPerMeter = 3f;
     private StripMapView mapView;
     private LinearLayout labelsColumn, legendBox, recapBox, volumeBox, segmentBox, sisaBox;
+    private LinearLayout locationTabsBox, allLocationsBox, detailBox;
+    private TextView activeLocationText;
     private boolean volumeFormulaOpen = false; // v2.5: rumus bisa dilipat
     private TextView summaryText, warningText, zoomLabel;
     private String pendingExport; // png / pdf / xlsx / csv
@@ -230,6 +232,8 @@ public class MainActivity extends Activity {
     }
 
     private void save() {
+        if (workspace != null && workspace.activeEntry() != null)
+            workspace.activeEntry().syncSharedFieldsFromActive();
         getSharedPreferences(PREFS, MODE_PRIVATE).edit()
                 .putString(KEY_PROJECT, workspace.toJson()).commit();
     }
@@ -350,11 +354,11 @@ public class MainActivity extends Activity {
                 13, false, 0xFF546E5A));
 
         LinearLayout jobsCard = card();
-        jobsCard.addView(tv("Pekerjaan / Lokasi", 17, true, 0xFF1B3A24));
-        jobsCard.addView(tv("Ketuk pemilih untuk memilih pekerjaan 1, 2, 3, ... "
-                + "Daftar muncul sebagai jendela tersendiri yang bisa "
-                + "di-scroll dan dicari. Tombol \u22ee / tahan baris: "
-                + "ganti nama, duplikat, hapus. Tiap pekerjaan tersimpan terpisah.",
+        jobsCard.addView(tv("Pekerjaan / PokTan", 17, true, 0xFF1B3A24));
+        jobsCard.addView(tv("Pilih Pekerjaan/PokTan sekali saja. Di dalamnya "
+                + "bisa ada Lokasi A, B, C, dan seterusnya; ketuk tombol lokasi "
+                + "untuk pindah tanpa ganti pekerjaan. Tahan tombol lokasi untuk "
+                + "edit/hapus lokasi.",
                 12, false, 0xFF546E5A));
         // Pemilih: yang tampil hanya 1 pekerjaan aktif; ketuk membuka
         // dialog daftar tersendiri (v1.8, anti macet nested scroll).
@@ -369,10 +373,25 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         jobPickerButton.setOnClickListener(v -> openJobPickerDialog(""));
         jobsCard.addView(jobPickerButton);
-        Button addJob = btn("+ Pekerjaan Baru", v -> addNewJob());
+        Button addJob = btn("+ Pekerjaan / PokTan Baru", v -> addNewJob());
         addJob.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         jobsCard.addView(addJob);
+        jobsCard.addView(tv("Lokasi di dalam PokTan ini", 15, true, 0xFF1B3A24));
+        HorizontalScrollView locationScroll = new HorizontalScrollView(this);
+        locationScroll.setHorizontalScrollBarEnabled(false);
+        locationTabsBox = new LinearLayout(this);
+        locationTabsBox.setOrientation(LinearLayout.HORIZONTAL);
+        locationScroll.addView(locationTabsBox);
+        jobsCard.addView(locationScroll);
+        activeLocationText = tv("", 14, true, 0xFF1B5E20);
+        activeLocationText.setPadding(dp(10), dp(8), dp(10), dp(8));
+        GradientDrawable activeBg = new GradientDrawable();
+        activeBg.setColor(0xFFE8F5E9);
+        activeBg.setCornerRadius(dp(10));
+        activeBg.setStroke(dp(1), 0xFF81C784);
+        activeLocationText.setBackground(activeBg);
+        jobsCard.addView(activeLocationText);
         content.addView(jobsCard);
 
         LinearLayout summaryCard = card();
@@ -384,16 +403,23 @@ public class MainActivity extends Activity {
 
         List<Button> actions = new ArrayList<>();
         actions.add(btn("Edit Lokasi", v -> showProjectDialog()));
-        actions.add(btn("+ Segmen", v -> showSegmentDialog(null, null, -1, -1, -1)));
+        actions.add(btn("+ Segmen", v -> showSegmentDialog(null, null, -1, Double.NaN, Double.NaN)));
         actions.add(btn("+ Pengecualian", v -> showExclusionDialog(null)));
         actions.add(btn("Pengaturan Warna", v -> showColorSettingsDialog()));
         actions.add(btn("Jenis Pekerjaan", v -> showTypesDialog()));
         actions.add(btn("Ekspor", v -> showExportDialog()));
         actions.add(btn("Bagikan Rekap", v -> shareRecap()));
-        actions.add(btn("Reset Pekerjaan Ini", v -> showResetDialog()));
+        actions.add(btn("Reset Lokasi Ini", v -> showResetDialog()));
         addButtonGrid(content, actions);
 
-        content.addView(tv("Strip Map", 17, true, 0xFF1B3A24));
+        allLocationsBox = new LinearLayout(this);
+        allLocationsBox.setOrientation(LinearLayout.VERTICAL);
+        content.addView(allLocationsBox);
+        detailBox = new LinearLayout(this);
+        detailBox.setOrientation(LinearLayout.VERTICAL);
+        content.addView(detailBox);
+
+        detailBox.addView(tv("Strip Map", 17, true, 0xFF1B3A24));
         // Pilihan tampilan: per tanggal update / keseluruhan kumulatif.
         LinearLayout modeRow = new LinearLayout(this);
         modeRow.setOrientation(LinearLayout.HORIZONTAL);
@@ -402,8 +428,8 @@ public class MainActivity extends Activity {
                 v -> setViewCumulative(true));
         modeRow.addView(modeDateButton);
         modeRow.addView(modeCumulativeButton);
-        content.addView(modeRow);
-        content.addView(tv("Per Tanggal Update: segmen per tanggal isi. "
+        detailBox.addView(modeRow);
+        detailBox.addView(tv("Per Tanggal Update: segmen per tanggal isi. "
                 + "Keseluruhan: segmen yang nyambung digabung kumulatif; "
                 + "yang terpotong pengecualian/terlewat tetap terpisah.",
                 12, false, 0xFF546E5A));
@@ -417,8 +443,8 @@ public class MainActivity extends Activity {
         zoomRow.addView(zoomOut);
         zoomRow.addView(zoomIn);
         zoomRow.addView(zoomLabel);
-        content.addView(zoomRow);
-        content.addView(tv("Geser strip map ke samping. Ketuk segmen, celah, atau pita pengecualian untuk detail.",
+        detailBox.addView(zoomRow);
+        detailBox.addView(tv("Geser strip map ke samping. Ketuk segmen, celah, atau pita pengecualian untuk detail.",
                 12, false, 0xFF546E5A));
 
         LinearLayout mapCard = card();
@@ -456,27 +482,27 @@ public class MainActivity extends Activity {
         legendBox = new LinearLayout(this);
         legendBox.setOrientation(LinearLayout.VERTICAL);
         mapCard.addView(legendBox);
-        content.addView(mapCard);
+        detailBox.addView(mapCard);
 
-        content.addView(tv("Rekap per Sisi & Jenis", 17, true, 0xFF1B3A24));
+        detailBox.addView(tv("Rekap per Sisi & Jenis", 17, true, 0xFF1B3A24));
         recapBox = new LinearLayout(this);
         recapBox.setOrientation(LinearLayout.VERTICAL);
-        content.addView(recapBox);
+        detailBox.addView(recapBox);
 
-        content.addView(tv("Volume Terpasang", 17, true, 0xFF1B3A24));
+        detailBox.addView(tv("Volume Terpasang", 17, true, 0xFF1B3A24));
         volumeBox = new LinearLayout(this);
         volumeBox.setOrientation(LinearLayout.VERTICAL);
-        content.addView(volumeBox);
+        detailBox.addView(volumeBox);
 
-        content.addView(tv("Daftar Segmen Pekerjaan", 17, true, 0xFF1B3A24));
+        detailBox.addView(tv("Daftar Segmen Pekerjaan", 17, true, 0xFF1B3A24));
         segmentBox = new LinearLayout(this);
         segmentBox.setOrientation(LinearLayout.VERTICAL);
-        content.addView(segmentBox);
+        detailBox.addView(segmentBox);
 
-        content.addView(tv("Daftar Sisa & Pengecualian", 17, true, 0xFF1B3A24));
+        detailBox.addView(tv("Daftar Sisa & Pengecualian", 17, true, 0xFF1B3A24));
         sisaBox = new LinearLayout(this);
         sisaBox.setOrientation(LinearLayout.VERTICAL);
-        content.addView(sisaBox);
+        detailBox.addView(sisaBox);
 
         content.addView(tv("Data tersimpan lokal di HP ini. Tidak memakai GPS, sensor, kamera, atau internet.",
                 12, false, 0xFF78909C));
@@ -484,9 +510,270 @@ public class MainActivity extends Activity {
 
     // ---------- Banyak pekerjaan / lokasi ----------
     private String jobText(Workspace.Entry e, boolean active) {
+        e.ensureLocations();
+        if (e.locations.size() > 1) {
+            return e.label + " • " + e.project.locationShort()
+                    + "\n" + e.locations.size() + " lokasi • CPCL total "
+                    + Logic.formatMeters(e.totalCpcl()) + " • "
+                    + Logic.formatNumberId(Logic.totalMLari(e.totalCpcl()))
+                    + " m lari" + (active ? " • aktif" : "");
+        }
         return Logic.jobSummaryText(e.label, e.project.locationShort(),
                 e.project.effectiveCpcl(), e.project.totalMLari(),
                 e.project.staStart, e.project.staEnd, active);
+    }
+
+    private Button locationTabButton(String text, boolean active, boolean add,
+                                     View.OnClickListener click) {
+        Button b = btn(text, click);
+        b.setMinWidth(dp(add ? 132 : 150));
+        b.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(active ? 0xFF1B3A24 : add ? 0xFFFFF3E0 : Color.WHITE);
+        bg.setCornerRadius(dp(14));
+        bg.setStroke(dp(2), add ? 0xFFF28C28 : 0xFF1B3A24);
+        b.setBackground(bg);
+        b.setTextColor(active ? Color.WHITE : add ? 0xFF8D5A2B : 0xFF1B3A24);
+        return b;
+    }
+
+    private void refreshLocations() {
+        if (locationTabsBox == null) return;
+        Workspace.Entry entry = workspace.activeEntry();
+        entry.ensureLocations();
+        project = entry.activeLocation().project;
+        locationTabsBox.removeAllViews();
+        if (entry.locations.size() > 1) {
+            locationTabsBox.addView(locationTabButton("SEMUA", entry.showAll, false, v -> {
+                entry.showAll = true;
+                saveAndRefresh();
+            }));
+        }
+        for (Workspace.Location loc : entry.locations) {
+            boolean active = !entry.showAll && loc.id == entry.activeLocationId;
+            Button tab = locationTabButton(loc.label + "\n"
+                    + Logic.formatSta(loc.project.staStart) + "–"
+                    + Logic.formatSta(loc.project.staEnd), active, false, v -> {
+                entry.setActiveLocation(loc.id);
+                project = workspace.activeProject();
+                saveAndRefresh();
+            });
+            tab.setOnLongClickListener(v -> {
+                showLocationActions(loc);
+                return true;
+            });
+            locationTabsBox.addView(tab);
+        }
+        locationTabsBox.addView(locationTabButton("+ LOKASI\n"
+                + entry.nextLocationLabel().replace("Lokasi ", "tambah "),
+                false, true, v -> showAddLocationDialog()));
+        if (entry.showAll && entry.locations.size() > 1) {
+            activeLocationText.setText("Tampilan SEMUA — total gabungan di bawah. "
+                    + "Untuk mengisi, ketuk Lokasi A/B/C yang mau diisi.");
+        } else {
+            Workspace.Location loc = entry.activeLocation();
+            activeLocationText.setText("Sedang diisi: " + loc.label.toUpperCase(Locale.US)
+                    + "\nCPCL " + Logic.formatMeters(loc.project.effectiveCpcl())
+                    + " • STA " + Logic.formatSta(loc.project.staStart)
+                    + "–" + Logic.formatSta(loc.project.staEnd));
+        }
+    }
+
+    private boolean requireActiveLocation() {
+        Workspace.Entry entry = workspace.activeEntry();
+        if (entry != null && entry.showAll && entry.locations.size() > 1) {
+            toast("Pilih Lokasi A/B/C dulu. Tampilan SEMUA hanya untuk melihat total.");
+            return false;
+        }
+        return true;
+    }
+
+    private void showLocationActions(Workspace.Location loc) {
+        Workspace.Entry entry = workspace.activeEntry();
+        String[] items = entry.locations.size() > 1
+                ? new String[]{"Buka", "Edit Lokasi Ini", "Hapus Lokasi Ini"}
+                : new String[]{"Buka", "Edit Lokasi Ini"};
+        showResponsive(new AlertDialog.Builder(this)
+                .setTitle(loc.label)
+                .setItems(items, (d, which) -> {
+                    if (which == 0) {
+                        entry.setActiveLocation(loc.id);
+                        project = workspace.activeProject();
+                        saveAndRefresh();
+                    } else if (which == 1) {
+                        entry.setActiveLocation(loc.id);
+                        project = workspace.activeProject();
+                        save();
+                        refresh();
+                        showProjectDialog();
+                    } else {
+                        confirmAction("Hapus " + loc.label
+                                + " beserta segmen, pengecualian, dan titik ukurnya? "
+                                + "Lokasi lain dalam PokTan ini tidak ikut terhapus.", () -> {
+                            entry.deleteLocation(loc.id);
+                            project = workspace.activeProject();
+                            saveAndRefresh();
+                            toast(loc.label + " dihapus");
+                        });
+                    }
+                }));
+    }
+
+    private void showAddLocationDialog() {
+        Workspace.Entry entry = workspace.activeEntry();
+        entry.ensureLocations();
+        LinearLayout box = formBox();
+        EditText name = input("Nama lokasi", entry.nextLocationLabel(), false);
+        EditText cpcl = input("CPCL dalam meter, mis. 125", "", true);
+        EditText staStart = input("STA awal, mis. 0+000 atau -0+120", "0+000", true);
+        TextView computed = tv("", 13, true, 0xFF2E7D32);
+        Runnable update = () -> {
+            try {
+                double cpclVal = Logic.parseCpcl(cpcl.getText().toString());
+                double start = Logic.parseSta(staStart.getText().toString());
+                computed.setText("STA akhir otomatis: "
+                        + Logic.formatSta(Logic.staEndFromCpcl(start, cpclVal))
+                        + " • total " + Logic.formatNumberId(Logic.totalMLari(cpclVal))
+                        + " m lari");
+            } catch (Exception e) {
+                computed.setText("Isi CPCL dan STA awal. STA minus juga bisa, mis. -0+120.");
+            }
+        };
+        TextWatcher watcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) { update.run(); }
+            @Override public void afterTextChanged(Editable s) {}
+        };
+        cpcl.addTextChangedListener(watcher);
+        staStart.addTextChangedListener(watcher);
+        box.addView(tv("Masih di " + entry.label, 14, true, 0xFF1B3A24));
+        box.addView(tv("Nama lokasi", 13, true, 0xFF37474F)); box.addView(name);
+        box.addView(tv("CPCL (m)", 13, true, 0xFF37474F)); box.addView(cpcl);
+        box.addView(tv("STA awal", 13, true, 0xFF37474F)); box.addView(staStart);
+        box.addView(computed);
+        update.run();
+        showForm(new AlertDialog.Builder(this)
+                .setTitle("Tambah Lokasi")
+                .setView(scrollOf(box))
+                .setNegativeButton("Batal", null)
+                .setPositiveButton("Simpan Lokasi", null), () -> {
+                    try {
+                        double cpclVal = Logic.parseCpcl(cpcl.getText().toString());
+                        double start = Logic.parseSta(staStart.getText().toString());
+                        Workspace.Location loc = entry.addLocation(
+                                name.getText().toString(), cpclVal, start);
+                        project = workspace.activeProject();
+                        saveAndRefresh();
+                        toast(loc.label + " dibuat dan langsung aktif");
+                        return true;
+                    } catch (IllegalArgumentException e) {
+                        toast(e.getMessage());
+                        return false;
+                    }
+                });
+    }
+
+    private void refreshAllLocations() {
+        if (allLocationsBox == null) return;
+        allLocationsBox.removeAllViews();
+        Workspace.Entry entry = workspace.activeEntry();
+        entry.ensureLocations();
+        boolean show = entry.showAll && entry.locations.size() > 1;
+        allLocationsBox.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (detailBox != null) detailBox.setVisibility(show ? View.GONE : View.VISIBLE);
+        if (!show) return;
+        Workspace.Combined combined = Workspace.combined(entry);
+        LinearLayout total = card();
+        total.addView(tv("TOTAL GABUNGAN POKTAN", 18, true, 0xFF1B3A24));
+        total.addView(tv("CPCL total " + Logic.formatMeters(combined.cpclTotal)
+                + " • " + Logic.formatNumberId(combined.totalMLari) + " m lari • "
+                + entry.locations.size() + " lokasi", 14, false, 0xFF546E5A));
+        for (Model.WorkType type : entry.locations.get(0).project.types) {
+            Logic.RecapTotal r = combined.recapByType.get(type.id);
+            if (r == null) continue;
+            LinearLayout line = new LinearLayout(this);
+            line.setOrientation(LinearLayout.HORIZONTAL);
+            line.setGravity(Gravity.CENTER_VERTICAL);
+            line.setPadding(0, dp(5), 0, 0);
+            line.addView(swatch(type.color, 0));
+            TextView text = tv(type.name + ": selesai "
+                    + Logic.formatNumberId(r.selesaiTotal) + " / "
+                    + Logic.formatNumberId(r.totalBersih) + " m lari • sisa "
+                    + Logic.formatNumberId(r.sisaTotal) + " • "
+                    + Logic.formatPercent(r.persenTotal), 14, false, 0xFF263238);
+            text.setLayoutParams(new LinearLayout.LayoutParams(
+                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            line.addView(text);
+            total.addView(line);
+            ProgressBar bar = new ProgressBar(this, null,
+                    android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(1000);
+            bar.setProgress((int) Math.round(r.persenTotal * 10));
+            bar.getProgressDrawable().setTint(type.color);
+            bar.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(10)));
+            total.addView(bar);
+        }
+        allLocationsBox.addView(total);
+
+        LinearLayout material = shadeBox(0xFF1B3A24, 12);
+        material.addView(tv("HASIL AKHIR MATERIAL GABUNGAN", 17, true, 0xFFFFD54F));
+        material.addView(tv("Batu " + Volume.fmtVol(combined.batu) + " m³"
+                + "\nPasir " + Volume.fmtVol(combined.pasir) + " m³"
+                + "\nSemen " + Volume.fmtKg(combined.semenKg) + " kg = "
+                + combined.semenZakBulat + " zak"
+                + "\nPlesteran " + Volume.fmtArea(combined.plesterTotal) + " m²"
+                + "\nAcian " + Volume.fmtArea(combined.acianTotal) + " m²"
+                + "\nPasangan Batu " + Volume.fmtVol(combined.pasanganTotal) + " m³",
+                15, true, Color.WHITE));
+        material.addView(tv("Jumlah semua lokasi. Rincian per lokasi ada di kartu bawah "
+                + "dan halaman depan PDF.", 12, false, 0xFFD7E8D7));
+        allLocationsBox.addView(material);
+
+        for (Workspace.Location loc : entry.locations) {
+            Model.Project p = loc.project;
+            Volume.Result vr = Volume.compute(p);
+            LinearLayout locCard = card();
+            locCard.setOnClickListener(v -> {
+                entry.setActiveLocation(loc.id);
+                project = workspace.activeProject();
+                saveAndRefresh();
+            });
+            locCard.addView(tv(loc.label.toUpperCase(Locale.US)
+                    + "  •  ketuk untuk isi", 17, true, 0xFF1B3A24));
+            locCard.addView(tv("CPCL " + Logic.formatMeters(p.effectiveCpcl())
+                    + " • STA " + Logic.formatSta(p.staStart) + "–"
+                    + Logic.formatSta(p.staEnd), 13, false, 0xFF546E5A));
+            for (Model.WorkType type : p.types) {
+                Logic.RecapTotal r = Logic.recapTotal(p.effectiveCpcl(),
+                        p.staStart, p.staEnd,
+                        p.segmentIntervals(Logic.SIDE_LEFT, type.id),
+                        p.segmentIntervals(Logic.SIDE_RIGHT, type.id),
+                        p.exclusionIntervals(Logic.SIDE_LEFT, type.id),
+                        p.exclusionIntervals(Logic.SIDE_RIGHT, type.id));
+                locCard.addView(tv(type.name + " " + Logic.formatPercent(r.persenTotal)
+                        + " (" + Logic.formatNumberId(r.selesaiTotal) + " / "
+                        + Logic.formatNumberId(r.totalBersih) + " m lari)",
+                        13, false, 0xFF263238));
+                ProgressBar bar = new ProgressBar(this, null,
+                        android.R.attr.progressBarStyleHorizontal);
+                bar.setMax(1000);
+                bar.setProgress((int) Math.round(r.persenTotal * 10));
+                bar.getProgressDrawable().setTint(type.color);
+                bar.setLayoutParams(new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, dp(8)));
+                locCard.addView(bar);
+            }
+            locCard.addView(tv("Pasangan " + Volume.fmtVol(vr.pasanganTotal) + " m³"
+                    + " • Plesteran " + Volume.fmtArea(vr.plesterTotal) + " m²"
+                    + " • Acian " + Volume.fmtArea(vr.acianTotal) + " m²"
+                    + "\nBatu " + Volume.fmtVol(vr.batu) + " m³"
+                    + " • Pasir " + Volume.fmtVol(vr.pasirTotal) + " m³"
+                    + " • Semen " + Volume.fmtKg(vr.semenTotalKg) + " kg ("
+                    + vr.semenZakBulat + " zak)", 13, true, 0xFF1B5E20));
+            allLocationsBox.addView(locCard);
+        }
     }
 
     /** Perbarui tombol pemilih (tampil 1 aktif) + daftar dialog bila terbuka. */
@@ -788,11 +1075,19 @@ public class MainActivity extends Activity {
 
     // ---------- Refresh ----------
     private void refresh() {
+        project = workspace.activeProject();
         refreshJobs();
+        refreshLocations();
+        refreshAllLocations();
         refreshModeButtons();
         if (mapView != null) mapView.setCumulative(viewCumulative);
         StringBuilder sb = new StringBuilder();
-        sb.append(workspace.activeEntry().label).append("\n");
+        Workspace.Entry activeEntry = workspace.activeEntry();
+        sb.append(activeEntry.label).append("\n");
+        if (activeEntry.locations.size() > 1) {
+            sb.append(activeEntry.showAll ? "SEMUA LOKASI" :
+                    activeEntry.activeLocation().label).append("\n");
+        }
         sb.append(Model.locationHeader(project));
         if (project.name.trim().isEmpty() && project.kecamatan.trim().isEmpty()
                 && project.desa.trim().isEmpty() && project.di.trim().isEmpty()
@@ -1180,13 +1475,14 @@ public class MainActivity extends Activity {
 
     /** Form titik ukur: dialog tidak tertutup bila validasi gagal. */
     private void showPointDialog(Model.MeasurePoint existing) {
+        if (!requireActiveLocation()) return;
         LinearLayout box = formBox();
         // v3.0: STA dua kotak angka depan + belakang, tanda + default
         // di tengah, tanpa nama bebas. Kosong/0/00/000 semuanya nol.
         String[] staParts = existing != null
                 ? Volume.staParts(existing.name) : new String[]{"0", "000"};
         EditText staFront = input("0", staParts[0], false);
-        staFront.setInputType(InputType.TYPE_CLASS_NUMBER);
+        staFront.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_SIGNED);
         staFront.setGravity(Gravity.CENTER);
         staFront.setTextSize(20);
         staFront.setSelectAllOnFocus(true);
@@ -1221,6 +1517,8 @@ public class MainActivity extends Activity {
                 + "0, 00, atau 000 — hasilnya sama.\n"
                 + "• Belakang 50 tersimpan STA 0+050.\n"
                 + "• Belakang 69,8 tersimpan STA 0+069,8.\n"
+                + "• Ke belakang/minus: angka depan isi -0, belakang 050 "
+                + "tersimpan STA -0+050.\n"
                 + "• Tanda + sudah default di tengah.",
                 12, false, 0xFF546E5A);
         staHelp.setVisibility(View.GONE);
@@ -1379,6 +1677,7 @@ public class MainActivity extends Activity {
 
     /** Pengaturan tinggi plester/acian + override panjang manual per sisi. */
     private void showVolumeSettingsDialog() {
+        if (!requireActiveLocation()) return;
         Model.VolumeSettings vs = project.volume;
         Volume.Result r = Volume.compute(project);
         LinearLayout box = formBox();
@@ -1737,6 +2036,7 @@ public class MainActivity extends Activity {
 
     // ---------- Dialog data pekerjaan / lokasi ----------
     private void showProjectDialog() {
+        if (!requireActiveLocation()) return;
         LinearLayout box = formBox();
         EditText name = input("Mis. Rehabilitasi Jaringan Tersier", project.name, false);
         EditText kabupaten = input("Kabupaten", project.kabupaten, false);
@@ -1802,7 +2102,7 @@ public class MainActivity extends Activity {
                 13, true, 0xFF37474F)); box.addView(staEnd);
         updateComputed.run();
         showForm(new AlertDialog.Builder(this)
-                .setTitle("Data Pekerjaan / Lokasi")
+                .setTitle("Data Pekerjaan / " + workspace.activeEntry().activeLocation().label)
                 .setView(scrollOf(box))
                 .setNegativeButton("Batal", null)
                 .setPositiveButton("Simpan", null), () -> {
@@ -1841,6 +2141,7 @@ public class MainActivity extends Activity {
     // ---------- Dialog segmen ----------
     private void showSegmentDialog(Model.Segment existing, String presetSide,
                                    long presetTypeId, double presetStart, double presetEnd) {
+        if (!requireActiveLocation()) return;
         LinearLayout box = formBox();
         Spinner sideSp = spinner(java.util.Arrays.asList(SIDE_LABELS),
                 sideIndex(existing != null ? existing.side
@@ -1854,9 +2155,9 @@ public class MainActivity extends Activity {
         }
         Spinner typeSp = spinner(typeNames, typeSel);
         double startVal = existing != null ? existing.start
-                : presetStart >= 0 ? presetStart : project.staStart;
+                : !Double.isNaN(presetStart) ? presetStart : project.staStart;
         double endVal = existing != null ? existing.end
-                : presetEnd >= 0 ? presetEnd : Math.min(project.staEnd, startVal + 50);
+                : !Double.isNaN(presetEnd) ? presetEnd : Math.min(project.staEnd, startVal + 50);
         EditText staStart = input("STA awal, mis. 0+060", Logic.formatSta(startVal), true);
 
         RadioButton modeEnd = new RadioButton(this);
@@ -2040,6 +2341,7 @@ public class MainActivity extends Activity {
             "Jalan Umum", "Jembatan", "Gorong-gorong", "Bangunan", "Pohon", "Lainnya"};
 
     private void showExclusionDialog(Model.Exclusion existing) {
+        if (!requireActiveLocation()) return;
         LinearLayout box = formBox();
         Spinner sideSp = spinner(java.util.Arrays.asList(SIDE_LABELS),
                 sideIndex(existing != null ? existing.side : Logic.SIDE_BOTH));
@@ -2580,15 +2882,18 @@ public class MainActivity extends Activity {
 
     // ---------- Reset ----------
     private void showResetDialog() {
+        if (!requireActiveLocation()) return;
+        String resetScope = workspace.activeEntry().label + " • "
+                + workspace.activeEntry().activeLocation().label;
         showResponsive(new AlertDialog.Builder(this)
-                .setTitle("Reset Pekerjaan Ini")
-                .setMessage("Hanya " + workspace.activeEntry().label
+                .setTitle("Reset Lokasi Ini")
+                .setMessage("Hanya " + resetScope
                         + " yang diganti. Pekerjaan/lokasi lain tidak berubah.\n\n"
                         + "Kosongkan segmennya saja, atau kosongkan semua isi pekerjaan ini?")
                 .setNegativeButton("Batal", null)
                 .setNeutralButton("Kosongkan Ini", (d, w) -> confirmAction(
                         "Kosongkan semua segmen, pengecualian, dan titik ukur volume di "
-                                + workspace.activeEntry().label + "?",
+                                + resetScope + "?",
                         () -> {
                             // Segmen/pengecualian/tanda + titik ukur dan
                             // pengaturan/override volume dikosongkan;
@@ -2600,7 +2905,7 @@ public class MainActivity extends Activity {
                             saveAndRefresh();
                         }))
                 .setPositiveButton("Kosongkan Semua", (d, w) -> confirmAction(
-                        "Ganti isi " + workspace.activeEntry().label
+                        "Ganti isi " + resetScope
                                 + " menjadi kosong/0?",
                         () -> {
                             workspace.replaceActiveProject(Model.emptyProject());
@@ -2620,7 +2925,7 @@ public class MainActivity extends Activity {
     }
 
     // ---------- Rekap teks / CSV ----------
-    private String recapText() {
+    private String recapTextSingle() {
         StringBuilder sb = new StringBuilder();
         // Judul teks bagikan: nama pekerjaan saja, bukan nama daftar kerja.
         sb.append(Model.exportTitle(project)).append("\n");
@@ -2703,7 +3008,7 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
-    private String csvText() {
+    private String csvTextSingle() {
         StringBuilder sb = new StringBuilder();
         sb.append("Judul;").append(csvCell(Model.exportTitle(project))).append("\n");
         sb.append("LOKASI PEKERJAAN\n");
@@ -2835,6 +3140,82 @@ public class MainActivity extends Activity {
         return sb.toString();
     }
 
+    private String combinedTextHeader() {
+        Workspace.Entry entry = workspace.activeEntry();
+        Workspace.Combined c = Workspace.combined(entry);
+        StringBuilder sb = new StringBuilder();
+        sb.append("RINGKASAN GABUNGAN POKTAN\n");
+        sb.append(entry.label).append(" • ").append(entry.locations.size())
+                .append(" lokasi • CPCL total ").append(Logic.formatMeters(c.cpclTotal))
+                .append(" • ").append(Logic.formatNumberId(c.totalMLari)).append(" m lari\n");
+        for (Model.WorkType type : entry.locations.get(0).project.types) {
+            Logic.RecapTotal r = c.recapByType.get(type.id);
+            if (r != null) sb.append("- ").append(type.name).append(": selesai ")
+                    .append(Logic.formatNumberId(r.selesaiTotal)).append(" / ")
+                    .append(Logic.formatNumberId(r.totalBersih)).append(" m lari, sisa ")
+                    .append(Logic.formatNumberId(r.sisaTotal)).append(", ")
+                    .append(Logic.formatPercent(r.persenTotal)).append("\n");
+        }
+        sb.append("\nTOTAL VOLUME & MATERIAL GABUNGAN\n");
+        sb.append("Lokasi;Pasangan Batu;Plesteran;Acian;Batu;Pasir;Semen\n");
+        for (Workspace.Location loc : entry.locations) {
+            Volume.Result r = Volume.compute(loc.project);
+            sb.append(loc.label).append(";")
+                    .append(Volume.fmtVol(r.pasanganTotal)).append(" m³;")
+                    .append(Volume.fmtArea(r.plesterTotal)).append(" m²;")
+                    .append(Volume.fmtArea(r.acianTotal)).append(" m²;")
+                    .append(Volume.fmtVol(r.batu)).append(" m³;")
+                    .append(Volume.fmtVol(r.pasirTotal)).append(" m³;")
+                    .append(Volume.fmtKg(r.semenTotalKg)).append(" kg (")
+                    .append(r.semenZakBulat).append(" zak)\n");
+        }
+        sb.append("TOTAL POKTAN;").append(Volume.fmtVol(c.pasanganTotal)).append(" m³;")
+                .append(Volume.fmtArea(c.plesterTotal)).append(" m²;")
+                .append(Volume.fmtArea(c.acianTotal)).append(" m²;")
+                .append(Volume.fmtVol(c.batu)).append(" m³;")
+                .append(Volume.fmtVol(c.pasir)).append(" m³;")
+                .append(Volume.fmtKg(c.semenKg)).append(" kg (")
+                .append(c.semenZakBulat).append(" zak)\n\n");
+        sb.append("HASIL AKHIR MATERIAL GABUNGAN\n")
+                .append("Batu ").append(Volume.fmtVol(c.batu)).append(" m³\n")
+                .append("Pasir ").append(Volume.fmtVol(c.pasir)).append(" m³\n")
+                .append("Semen ").append(Volume.fmtKg(c.semenKg)).append(" kg = ")
+                .append(c.semenZakBulat).append(" zak\n")
+                .append("Plesteran ").append(Volume.fmtArea(c.plesterTotal)).append(" m²\n")
+                .append("Acian ").append(Volume.fmtArea(c.acianTotal)).append(" m²\n");
+        return sb.toString();
+    }
+
+    private String recapText() {
+        Workspace.Entry entry = workspace.activeEntry();
+        entry.ensureLocations();
+        if (entry.locations.size() <= 1) return recapTextSingle();
+        Model.Project old = project;
+        StringBuilder sb = new StringBuilder(combinedTextHeader());
+        for (Workspace.Location loc : entry.locations) {
+            project = loc.project;
+            sb.append("\n\n===== ").append(loc.label.toUpperCase(Locale.US))
+                    .append(" =====\n").append(recapTextSingle());
+        }
+        project = old;
+        return sb.toString();
+    }
+
+    private String csvText() {
+        Workspace.Entry entry = workspace.activeEntry();
+        entry.ensureLocations();
+        if (entry.locations.size() <= 1) return csvTextSingle();
+        Model.Project old = project;
+        StringBuilder sb = new StringBuilder(combinedTextHeader());
+        for (Workspace.Location loc : entry.locations) {
+            project = loc.project;
+            sb.append("\n\n===== ").append(loc.label.toUpperCase(Locale.US))
+                    .append(" =====\n").append(csvTextSingle());
+        }
+        project = old;
+        return sb.toString();
+    }
+
     private String csvCell(String s) {
         if (s == null) return "";
         // Netralkan injeksi formula Excel.
@@ -2915,8 +3296,7 @@ public class MainActivity extends Activity {
             } else if (pendingExport.equals("pdf")) {
                 writePdf(mem);
             } else if (pendingExport.equals("xlsx")) {
-                mem.write(XlsxExport.build(project, workspace.activeEntry().label,
-                        viewCumulative));
+                mem.write(XlsxExport.build(workspace.activeEntry(), viewCumulative));
             } else {
                 mem.write(0xEF); mem.write(0xBB); mem.write(0xBF); // BOM UTF-8 Excel
                 mem.write(csvText().getBytes(StandardCharsets.UTF_8));
@@ -2945,11 +3325,20 @@ public class MainActivity extends Activity {
     }
 
     private Bitmap renderBitmap(int pngMode) {
+        Workspace.Entry entry = workspace.activeEntry();
+        entry.ensureLocations();
+        if (entry.showAll && entry.locations.size() > 1) {
+            int[] size = ExportRenderer.combinedPngSize(entry);
+            Bitmap bmp = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
+            ExportRenderer.drawCombinedPng(new Canvas(bmp), entry);
+            return bmp;
+        }
         int[] size = ExportRenderer.pngSize(project, pngMode);
         Bitmap bmp = Bitmap.createBitmap(size[0], size[1], Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(bmp);
-        ExportRenderer.drawPng(c, project, workspace.activeEntry().label,
-                viewCumulative, pngMode);
+        String label = entry.locations.size() > 1
+                ? entry.label + " • " + entry.activeLocation().label : entry.label;
+        ExportRenderer.drawPng(c, project, label, viewCumulative, pngMode);
         return bmp;
     }
 
@@ -2958,14 +3347,14 @@ public class MainActivity extends Activity {
         // seperti tampilan aplikasi (swatch, progress bar), bukan teks polos.
         PdfDocument doc = new PdfDocument();
         int pageW = (int) ExportPlan.PAGE_W, pageH = (int) ExportPlan.PAGE_H;
-        int pages = ExportRenderer.pdfPageCount(project);
+        int pages = ExportRenderer.pdfPageCount(workspace.activeEntry());
         try {
             for (int i = 0; i < pages; i++) {
                 PdfDocument.PageInfo info =
                         new PdfDocument.PageInfo.Builder(pageW, pageH, i + 1).create();
                 PdfDocument.Page page = doc.startPage(info);
-                ExportRenderer.drawPdfPage(page.getCanvas(), project,
-                        workspace.activeEntry().label, viewCumulative, i);
+                ExportRenderer.drawPdfPage(page.getCanvas(), workspace.activeEntry(),
+                        viewCumulative, i);
                 doc.finishPage(page);
             }
             doc.writeTo(out);

@@ -64,6 +64,64 @@ public class PreviewExport {
 
         Files.write(new File(outDir, "contoh-ekspor.xlsx").toPath(),
                 XlsxExport.build(p, label, true));
+
+        // v3.5: multi-lokasi + STA minus.
+        Workspace ws = Workspace.initial();
+        Workspace.Entry entry = ws.activeEntry();
+        entry.label = "Pekerjaan 1";
+        Model.Project a = entry.project;
+        a.name = p.name; a.kabupaten = p.kabupaten; a.kecamatan = p.kecamatan;
+        a.desa = p.desa; a.di = p.di; a.poktan = "Balingbing";
+        a.cpcl = 100; a.staStart = 0; a.syncStaEndFromCpcl(); a.types = Model.defaultTypes();
+        addSeg(a, Logic.SIDE_LEFT, 1, 0, 100); addSeg(a, Logic.SIDE_RIGHT, 1, 0, 100);
+        addSeg(a, Logic.SIDE_LEFT, 2, 0, 80); addSeg(a, Logic.SIDE_RIGHT, 2, 0, 75);
+        addSeg(a, Logic.SIDE_LEFT, 3, 0, 60); addSeg(a, Logic.SIDE_RIGHT, 3, 0, 55);
+        addSeg(a, Logic.SIDE_LEFT, 4, 0, 45); addSeg(a, Logic.SIDE_RIGHT, 4, 0, 40);
+        addPoint(a, "0+050", .31,.30,.41,.39,.50,.12,.66,.48);
+        Workspace.Location bLoc = entry.addLocation("", 125, 0);
+        Model.Project b = bLoc.project;
+        addSeg(b, Logic.SIDE_LEFT, 1, 0, 125); addSeg(b, Logic.SIDE_RIGHT, 1, 0, 110);
+        addSeg(b, Logic.SIDE_LEFT, 2, 25, 125); addSeg(b, Logic.SIDE_RIGHT, 2, 20, 110);
+        addSeg(b, Logic.SIDE_LEFT, 3, 50, 110); addSeg(b, Logic.SIDE_RIGHT, 3, 45, 100);
+        addSeg(b, Logic.SIDE_LEFT, 4, 50, 90); addSeg(b, Logic.SIDE_RIGHT, 4, 45, 85);
+        addPoint(b, "0+075", .34,.32,.43,.40,.55,.14,.68,.50);
+        Workspace.Location cLoc = entry.addLocation("", 300, -100);
+        Model.Project c = cLoc.project;
+        addSeg(c, Logic.SIDE_LEFT, 1, -100, 200); addSeg(c, Logic.SIDE_RIGHT, 1, -100, 200);
+        addSeg(c, Logic.SIDE_LEFT, 2, -100, 150); addSeg(c, Logic.SIDE_RIGHT, 2, -50, 175);
+        addSeg(c, Logic.SIDE_LEFT, 3, -50, 125); addSeg(c, Logic.SIDE_RIGHT, 3, 0, 125);
+        addSeg(c, Logic.SIDE_LEFT, 4, 0, 100); addSeg(c, Logic.SIDE_RIGHT, 4, 25, 100);
+        addPoint(c, "-0+050", .36,.34,.45,.42,.60,.15,.72,.54);
+        entry.showAll = true;
+        int multiPages = ExportRenderer.pdfPageCount(entry);
+        List<byte[]> multiJpegs = new ArrayList<>();
+        for (int i = 0; i < multiPages; i++) {
+            double scale = 2.0;
+            BufferedImage img = new BufferedImage(
+                    (int) (ExportPlan.PAGE_W * scale), (int) (ExportPlan.PAGE_H * scale),
+                    BufferedImage.TYPE_INT_RGB);
+            Canvas canvas = new Canvas(img, scale);
+            ExportRenderer.drawPdfPage(canvas, entry, true, i);
+            BufferedImage done = canvas.image();
+            ImageIO.write(done, "png", new File(outDir,
+                    "contoh-multi-pdf-halaman-" + (i + 1) + ".png"));
+            ByteArrayOutputStream jpg = new ByteArrayOutputStream();
+            ImageIO.write(done, "jpg", jpg);
+            multiJpegs.add(jpg.toByteArray());
+        }
+        Files.write(new File(outDir, "contoh-multi-lokasi.pdf").toPath(),
+                imagePdf(multiJpegs, (int) ExportPlan.PAGE_W, (int) ExportPlan.PAGE_H));
+        int[] combinedSize = ExportRenderer.combinedPngSize(entry);
+        BufferedImage combinedImg = new BufferedImage(combinedSize[0], combinedSize[1],
+                BufferedImage.TYPE_INT_ARGB);
+        Canvas combinedCanvas = new Canvas(combinedImg, 1.0);
+        ExportRenderer.drawCombinedPng(combinedCanvas, entry);
+        ImageIO.write(combinedCanvas.image(), "png",
+                new File(outDir, "contoh-semua-lokasi.png"));
+        Files.write(new File(outDir, "contoh-multi-lokasi.xlsx").toPath(),
+                XlsxExport.build(entry, true));
+        System.out.println("Multi-lokasi PDF " + multiPages + " halaman, PNG SEMUA "
+                + combinedSize[0] + "x" + combinedSize[1]);
         System.out.println("Contoh ekspor di " + outDir
                 + " (PDF " + pages + " halaman, PNG " + pngSize[0] + "x" + pngSize[1] + ")");
     }

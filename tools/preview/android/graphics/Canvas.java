@@ -42,6 +42,7 @@ public class Canvas{
  public int save(){transforms.push(g.getTransform());clips.push(g.getClip());return transforms.size();}
  public void restore(){if(!transforms.isEmpty())g.setTransform(transforms.pop());
    if(!clips.isEmpty())g.setClip(clips.pop());}
+ public void scale(float sx,float sy){g.scale(sx,sy);}
  public void clipRect(RectF r){g.clip(new Rectangle2D.Float(r.left,r.top,r.width(),r.height()));}
  public void clipRect(float l,float t,float r,float b){g.clip(new Rectangle2D.Float(l,t,r-l,b-t));}
  public void rotate(float deg,float cx,float cy){g.rotate(Math.toRadians(deg),cx,cy);}

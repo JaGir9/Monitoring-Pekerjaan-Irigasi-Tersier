@@ -26,7 +26,7 @@ public class LogicTest {
         check("parse 0+125,5 koma desimal", close(Logic.parseSta("0+125,5"), 125.5));
         check("parse 1+250 = 1250", close(Logic.parseSta("1+250"), 1250));
         check("parse STA invalid ditolak", throwsParse("abc"));
-        check("parse STA negatif ditolak", throwsParse("-5"));
+        check("parse STA negatif polos -5 = -5", close(Logic.parseSta("-5"), -5));
 
         // Format STA
         check("format 125 -> 0+125", Logic.formatSta(125).equals("0+125"));
@@ -1710,6 +1710,105 @@ public class LogicTest {
                         && xlsx29.contains("Total volume pasangan =")
                         && xlsx29.contains("TEXT(")
                         && !xlsx29.contains("Tahap titik"));
+
+        // v3.5 STA minus/ke belakang + multi-lokasi satu PokTan.
+        check("v3.5 parse -0+120 = -120", close(Logic.parseSta("-0+120"), -120));
+        check("v3.5 parse -1+250 = -1250", close(Logic.parseSta("-1+250"), -1250));
+        check("v3.5 format -120 -> -0+120", Logic.formatSta(-120).equals("-0+120"));
+        check("v3.5 format -1250 -> -1+250", Logic.formatSta(-1250).equals("-1+250"));
+        check("v3.5 rentang -0+120 sampai 0+720 = 840 m",
+                Logic.formatStaRange(-120, 720).equals("-0+120 \u2013 0+720 (840 m)"));
+        check("v3.5 tambah ke belakang -0+100 sampai 0+200 = CPCL 300",
+                close(Logic.staEndFromCpcl(-100, 300), 200)
+                        && Logic.formatSta(-100).equals("-0+100"));
+        check("v3.5 titik -0+050 dari kotak -0 dan 050",
+                Volume.composeSta("-0", "050").equals("-0+050")
+                        && Volume.displayPointName("-0+050", 0).equals("STA -0+050")
+                        && Volume.staParts("-0+050")[0].equals("-0"));
+        Model.Project minus35 = proyekVolume();
+        minus35.cpcl = 840; minus35.staStart = -120; minus35.syncStaEndFromCpcl();
+        addSeg(minus35, Logic.SIDE_LEFT, 2, -120, 0);
+        addSeg(minus35, Logic.SIDE_RIGHT, 2, -120, 720);
+        minus35.points.add(buatTitik(minus35, "-0+050", .3,.3,.4,.4,.5,.1));
+        check("v3.5 segmen minus volume panjang kiri 120 kanan 840",
+                close(Volume.compute(minus35).pasanganLenLeft, 120)
+                        && close(Volume.compute(minus35).pasanganLenRight, 840));
+        check("v3.5 detail per 50 m melewati nol",
+                ExportPlan.detailRanges(minus35).size() == 17
+                        && close(ExportPlan.detailRanges(minus35).get(2)[0], -20)
+                        && close(ExportPlan.detailRanges(minus35).get(2)[1], 30));
+
+        Workspace ws35 = Workspace.initial();
+        Workspace.Entry entry35 = ws35.activeEntry();
+        entry35.project.name = "Rehabilitasi Jaringan Irigasi Tersier";
+        entry35.project.poktan = "Balingbing";
+        entry35.project.cpcl = 100; entry35.project.staStart = 0;
+        entry35.project.syncStaEndFromCpcl();
+        addSeg(entry35.project, Logic.SIDE_LEFT, 1, 0, 100);
+        addSeg(entry35.project, Logic.SIDE_RIGHT, 1, 0, 100);
+        addSeg(entry35.project, Logic.SIDE_LEFT, 2, 0, 80);
+        addSeg(entry35.project, Logic.SIDE_RIGHT, 2, 0, 75);
+        entry35.project.points.add(buatTitik(entry35.project, "0+050",
+                .3,.3,.4,.4,.5,.1));
+        Workspace.Location locB35 = entry35.addLocation("", 125, 0);
+        addSeg(locB35.project, Logic.SIDE_LEFT, 1, 0, 125);
+        addSeg(locB35.project, Logic.SIDE_RIGHT, 1, 0, 110);
+        addSeg(locB35.project, Logic.SIDE_LEFT, 2, 25, 125);
+        addSeg(locB35.project, Logic.SIDE_RIGHT, 2, 20, 110);
+        locB35.project.points.add(buatTitik(locB35.project, "0+050",
+                .34,.32,.43,.40,.55,.14));
+        Workspace.Location locC35 = entry35.addLocation("", 840, -120);
+        check("v3.5 tambah lokasi A B C tanpa ganti PokTan",
+                entry35.locations.size() == 3
+                        && locB35.label.equals("Lokasi B")
+                        && locC35.label.equals("Lokasi C")
+                        && close(locC35.project.staEnd, 720)
+                        && entry35.activeLocation() == locC35);
+        entry35.deleteLocation(locC35.id);
+        Workspace.Combined combined35 = Workspace.combined(entry35);
+        check("v3.5 gabungan A100+B125 CPCL 225 dan 450 m lari",
+                close(combined35.cpclTotal, 225) && close(combined35.totalMLari, 450));
+        check("v3.5 persen gabungan tertimbang dari total selesai/target",
+                close(combined35.recapByType.get(1L).selesaiTotal, 435)
+                        && close(combined35.recapByType.get(1L).persenTotal, 435.0 / 450 * 100));
+        double semenPerLokasi35 = Volume.compute(entry35.locations.get(0).project).semenTotalKg
+                + Volume.compute(entry35.locations.get(1).project).semenTotalKg;
+        check("v3.5 material gabungan jumlah per lokasi, zak dari total kg",
+                close(combined35.semenKg, semenPerLokasi35)
+                        && combined35.semenZakBulat == Volume.zakBulat(semenPerLokasi35));
+        String json35 = ws35.toJson();
+        Workspace restored35 = Workspace.fromJson(json35);
+        check("v3.5 JSON multi-lokasi pulih utuh",
+                restored35.activeEntry().locations.size() == 2
+                        && restored35.activeEntry().locations.get(1).label.equals("Lokasi B")
+                        && close(restored35.activeEntry().totalCpcl(), 225));
+        check("v3.5 satu lokasi tanpa halaman gabungan",
+                ExportPlan.pdfCombinedPages(Workspace.initial().activeEntry()) == 0);
+        check("v3.5 PDF gabungan di depan lalu detail lokasi",
+                ExportPlan.pdfCombinedPages(entry35) == 2
+                        && ExportPlan.pdfPageCount(entry35) == 2
+                        + ExportPlan.pdfPageCount(entry35.locations.get(0).project)
+                        + ExportPlan.pdfPageCount(entry35.locations.get(1).project));
+        String xlsx35 = "";
+        try {
+            byte[] xb = XlsxExport.build(entry35, true);
+            StringBuilder all = new StringBuilder();
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(xb))) {
+                java.util.zip.ZipEntry ze;
+                while ((ze = zin.getNextEntry()) != null)
+                    all.append(new String(zin.readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8)).append("\n");
+            }
+            xlsx35 = all.toString();
+        } catch (Exception e) {
+            check("v3.5 xlsx multi-lokasi terbuat (" + e + ")", false);
+        }
+        check("v3.5 xlsx sheet Gabungan + A/B berumus",
+                xlsx35.contains("Gabungan") && xlsx35.contains("A Lokasi")
+                        && xlsx35.contains("B Lokasi")
+                        && xlsx35.contains("TOTAL POKTAN")
+                        && xlsx35.contains("SUM(B"));
 
         System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
         if (failed > 0) System.exit(1);

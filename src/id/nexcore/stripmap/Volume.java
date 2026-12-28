@@ -312,7 +312,7 @@ public final class Volume {
 
     private static final java.util.regex.Pattern STA_PATTERN =
             java.util.regex.Pattern.compile(
-                    "(?i)^(?:STA\\s*)?(\\d+\\+\\d+(?:[.,]\\d+)?)$");
+                    "(?i)^(?:STA\\s*)?(-?\\d+\\+\\d+(?:[.,]\\d+)?)$");
 
     /** Label tahap ternormalisasi; kosong/asing -> Pasangan Batu. */
     public static String stageLabel(String stage) {
@@ -356,17 +356,19 @@ public final class Volume {
     public static String composeSta(String front, String back) {
         String f = front == null ? "" : front.trim().replace(" ", "");
         String b = back == null ? "" : back.trim().replace(" ", "");
-        if (!f.isEmpty() && !f.matches("\\d+"))
+        if (!f.isEmpty() && !f.matches("-?\\d+"))
             throw new IllegalArgumentException(
-                    "Angka depan STA hanya boleh angka, mis. 0 atau 1");
+                    "Angka depan STA hanya boleh angka, mis. 0, 1, atau -0 untuk ke belakang");
         if (!b.isEmpty() && !b.matches("\\d+([.,]\\d+)?"))
             throw new IllegalArgumentException(
                     "Angka belakang STA hanya boleh angka, mis. 050 atau 69,8");
-        double total = (f.isEmpty() ? 0 : Long.parseLong(f)) * 1000.0
+        boolean negative = f.startsWith("-");
+        String frontDigits = negative ? f.substring(1) : f;
+        double magnitude = (frontDigits.isEmpty() ? 0 : Long.parseLong(frontDigits)) * 1000.0
                 + (b.isEmpty() ? 0 : Double.parseDouble(b.replace(',', '.')));
-        if (Double.isNaN(total) || Double.isInfinite(total) || total > 1_000_000)
+        if (Double.isNaN(magnitude) || Double.isInfinite(magnitude) || magnitude > 1_000_000)
             throw new IllegalArgumentException("STA titik terlalu besar");
-        return Logic.formatSta(total);
+        return Logic.formatSta(negative ? -magnitude : magnitude);
     }
 
     /** Pecah STA tersimpan untuk dua kotak form; nama lama -> 0 + 000. */
@@ -377,8 +379,11 @@ public final class Volume {
             String[] raw = m.group(1).split("\\+", 2);
             return composeSta(raw[0], raw[1]).split("\\+", 2);
         }
-        if (s.matches("\\d+([.,]\\d+)?"))
-            return composeSta("", s).split("\\+", 2);
+        if (s.matches("-?\\d+([.,]\\d+)?")) {
+            boolean negative = s.startsWith("-");
+            String magnitude = negative ? s.substring(1) : s;
+            return composeSta(negative ? "-0" : "", magnitude).split("\\+", 2);
+        }
         return new String[]{"0", "000"};
     }
 

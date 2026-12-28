@@ -14,12 +14,16 @@ public final class Logic {
     public static final double EPS = 1e-9;
 
     // ---------- STA ----------
-    /** Menerima "0+000", "0+125", "125", "0+125,5", "1+250". Ketat:
-     *  menolak hex/eksponen/suffix dan bagian meter >=1000 sesudah '+'. */
+    /** Menerima "0+000", "0+125", "125", "0+125,5", "1+250", dan STA
+     *  minus/ke belakang "-0+120", "-1+250", "-120". Ketat: menolak
+     *  hex/eksponen/suffix dan bagian meter >=1000 sesudah '+'. */
     public static double parseSta(String raw) {
         if (raw == null) throw new IllegalArgumentException("STA kosong");
         String s = raw.trim().replace(" ", "");
         if (s.isEmpty()) throw new IllegalArgumentException("STA kosong");
+        boolean negative = s.startsWith("-");
+        if (negative) s = s.substring(1);
+        if (s.isEmpty()) throw new IllegalArgumentException("Format STA tidak valid: " + raw);
         double value;
         int plus = s.indexOf('+');
         if (plus >= 0) {
@@ -39,13 +43,14 @@ public final class Logic {
         }
         if (Double.isNaN(value) || Double.isInfinite(value) || value > 1_000_000)
             throw new IllegalArgumentException("Format STA tidak valid: " + raw);
-        return value;
+        return negative ? -value : value;
     }
 
-    /** 125 -> "0+125", 125,25 -> "0+125,25", 999,96 -> "0+999,96",
-     *  1000 -> "1+000". Presisi sampai 3 desimal, carry km benar. */
+    /** 125 -> "0+125", -120 -> "-0+120", -1250 -> "-1+250".
+     *  Presisi sampai 3 desimal, carry km benar. */
     public static String formatSta(double meters) {
         double rounded = Math.round(meters * 1000.0) / 1000.0;
+        if (rounded < 0) return "-" + formatSta(-rounded);
         long km = (long) Math.floor(rounded / 1000.0);
         double rest = rounded - km * 1000.0;
         long whole = (long) Math.floor(rest + 1e-9);
