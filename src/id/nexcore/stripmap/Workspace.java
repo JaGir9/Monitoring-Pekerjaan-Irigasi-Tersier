@@ -309,7 +309,7 @@ public final class Workspace {
             Map<String, Object> x = new LinkedHashMap<>();
             x.put("id", pt.id);
             x.put("name", pt.name == null ? "" : pt.name);
-            x.put("stage", Volume.stageLabel(pt.stage));
+            x.put("stage", Volume.STAGE_PASANGAN); // legacy, default tersembunyi
             x.put("date", pt.date == null ? "" : pt.date);
             x.put("a1", pt.a1); x.put("a2", pt.a2);
             x.put("b1", pt.b1); x.put("b2", pt.b2);
@@ -426,8 +426,8 @@ public final class Workspace {
             Model.MeasurePoint pt = new Model.MeasurePoint();
             pt.id = (long) num(x.get("id"), p.newId());
             pt.name = str(x.get("name"), "");
-            // Data v2.3 tanpa "stage" -> default Pasangan Batu.
-            pt.stage = Volume.stageLabel(str(x.get("stage"), ""));
+            // Tahap lama/default selalu Pasangan Batu dan tidak ditampilkan.
+            pt.stage = Volume.STAGE_PASANGAN;
             pt.date = str(x.get("date"), "");
             pt.a1 = num(x.get("a1"), 0); pt.a2 = num(x.get("a2"), 0);
             pt.b1 = num(x.get("b1"), 0); pt.b2 = num(x.get("b2"), 0);

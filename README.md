@@ -62,9 +62,7 @@ sudah tersimpan.
   dilanjutkan kapan pun. Tiap titik berisi STA titik (cukup ketik
   angkanya, misalnya `0+025`, tulisan **STA** ditambah otomatis menjadi
   `STA 0+025` di daftar titik dan semua ekspor; nama bebas seperti
-  `Titik A` tetap apa adanya), label tahap saat titik diukur
-  (**Pasangan Batu / Plesteran / Acian**, hanya keterangan — rata-rata
-  dan volume tetap digabung dari semua titik), tanggal ukur, dan dimensi penampang meter koma desimal: a1, a2
+  `Titik A` tetap apa adanya), tanggal ukur, dan dimensi penampang meter koma desimal: a1, a2
   (lebar atas pasangan kiri/kanan), b1, b2 (lebar bawah pasangan
   kiri/kanan), H, t, serta B1 (lebar bukaan atas saluran) dan B2
   (lebar dasar saluran) yang opsional. B1/B2 hanya dimensi tercatat:
@@ -99,11 +97,15 @@ sudah tersimpan.
     Volume Acian dengan rincian terpakai terpisah jelas (pasir:
     pasangan + plesteran, acian tanpa pasir; semen: pasangan +
     plesteran + acian). Semen zak dibulatkan **ke atas** zak utuh
-    (mis. 283,125 zak menjadi 284 zak); detail persisnya baris
-    paling bawah bagian Rumus & Koefisien. Rumus, koefisien, dan
-    sumber tampil ringkas di bawahnya (di aplikasi bisa dilipat).
-    Berlaku sama di aplikasi, PNG Volume/Lengkap, PDF, teks/CSV,
-    dan bagian HASIL AKHIR berumus (ROUNDUP) di sheet Volume Excel.
+    (mis. 283,125 zak menjadi 284 zak). Di bawahnya ada
+    **Detail Rumus & Koefisien** numerik: rincian pasangan batu,
+    plesteran, dan acian kiri/kanan dengan rata-rata dimensi, panjang
+    otomatis strip map (atau override manual), koefisien, hasil tiap
+    material, total material, sumber, dan pembulatan semen paling
+    bawah. Di aplikasi bisa dilipat; di PDF detailnya mulai halaman
+    volume berikutnya sebelum Detail Strip Map Per 5 m. Berlaku sama
+    di PNG Volume/Lengkap, teks/CSV, dan sheet Volume Excel sebagai
+    teks berumus hidup yang ikut berubah bila input diedit.
     Satuan selalu ditulis m³ / m² pada angka hasil (label baris tanpa
     satuan dobel), dan warna pengecualian satu abu gelap kebiruan
     (#37474F, isian transparan + arsir silang) yang sama persis di
@@ -118,8 +120,9 @@ sudah tersimpan.
     (keduanya).
   - **PDF A4 landscape** — halaman strip map + legenda + penjelasan
     pengecualian, halaman rekap berkartu, halaman detail volume
-    terpasang (daftar titik + tanggal + dimensi, rata-rata, rumus,
-    koefisien + sumber, volume, material), lalu **Detail Strip Map
+    terpasang (daftar titik + tanggal + dimensi, rata-rata, hasil,
+    material), halaman **Detail Rumus & Koefisien** numerik, lalu
+    **Detail Strip Map
     Per 5 m di paling akhir**: strip map yang sama diperbesar maksimum
     50 m per halaman dengan penggaris STA tiap 5 m, label segmen
     lengkap STA potongan halaman + panjang (tidak disingkat menjadi
@@ -139,10 +142,10 @@ sudah tersimpan.
     Pengecualian (panjang + penanda kena per jenis + ringkasan),
     Rekap (SUMIFS selesai, SUMPRODUCT pengecualian, target bersih,
     sisa, progres per sisi dan total m lari), Volume (titik ukur dengan
-    kolom STA otomatis berumus dan dropdown label tahap,
-    rata-rata AVERAGE, panjang dari Rekap/override, volume
-    pasangan/plester/acian, material dari koefisien kuning yang bisa
-    diedit, rumus + sumber AHSP PUPR/SNI), Sisa & Celah (panjang +
+    kolom STA otomatis berumus, rata-rata AVERAGE, panjang dari
+    Rekap/override, volume pasangan/plester/acian, material dari
+    koefisien kuning yang bisa diedit, detail rumus/koefisien numerik
+    berumus hidup + sumber AHSP PUPR/SNI), Sisa & Celah (panjang +
     rentang + total daftar berumus dan baris catatan manual; daftar
     celahnya sendiri catatan saat ekspor, tidak terbentuk ulang
     otomatis dari Segmen), Legenda (nama jenis berumus dari Rekap).

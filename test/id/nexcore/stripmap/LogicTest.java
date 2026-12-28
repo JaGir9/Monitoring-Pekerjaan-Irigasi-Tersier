@@ -1390,18 +1390,18 @@ public class LogicTest {
                 0.32, 0.32, 0.42, 0.42, 0.42, 0.20);
         tp2.stage = Volume.STAGE_ACIAN;
         volTahap.points.add(tp1); volTahap.points.add(tp2);
-        check("v2.4 label tahap tampil di baris titik dan STA otomatis",
+        check("v2.9 label tahap tidak tampil di baris titik dan STA otomatis",
                 Volume.pointLine(tp1, 0).contains("STA 0+010")
-                        && Volume.pointLine(tp1, 0).contains("Plesteran")
-                        && Volume.pointLine(tp2, 1).contains("Acian"));
+                        && !Volume.pointLine(tp1, 0).contains("Plesteran")
+                        && !Volume.pointLine(tp2, 1).contains("Acian"));
         check("v2.4 rata-rata tetap gabung semua tahap",
                 close(Volume.compute(volTahap).avgA1, 0.31)
                         && Volume.compute(volTahap).pointCount == 2);
         Workspace wTahap = Workspace.initial();
         wTahap.activeProject().points.add(tp1);
         Workspace wTahap2 = Workspace.fromJson(wTahap.toJson());
-        check("v2.4 tahap tersimpan roundtrip JSON",
-                wTahap2.activeProject().points.get(0).stage.equals("Plesteran")
+        check("v2.9 tahap lama dinormalisasi default Pasangan Batu roundtrip JSON",
+                wTahap2.activeProject().points.get(0).stage.equals("Pasangan Batu")
                         && wTahap2.activeProject().points.get(0).name.equals("0+010"));
         String jsonV23 = "{\"version\":3,\"projects\":[{\"id\":1,\"label\":\"Pekerjaan 1\","
                 + "\"project\":{\"name\":\"X\",\"cpcl\":200,\"staStart\":0,\"staEnd\":200,"
@@ -1412,13 +1412,12 @@ public class LogicTest {
                 wV23.activeProject().points.get(0).stage.equals("Pasangan Batu")
                         && Volume.pointLine(wV23.activeProject().points.get(0), 0)
                                 .contains("STA 0+000"));
-        check("v2.4 xlsx STA otomatis berumus dan dropdown tahap",
+        check("v2.9 xlsx STA otomatis berumus tanpa kolom tahap",
                 xlsxVol.contains("STA otomatis") && xlsxVol.contains("SEARCH(&quot;+&quot;,B")
-                        && xlsxVol.contains("Pasangan Batu,Plesteran,Acian")
-                        && xlsxVol.contains("Tahap titik"));
-        check("v2.4 teks detail volume STA otomatis dan tahap",
-                Volume.detailText(volTahap).contains("STA 0+010")
-                        && Volume.detailText(volTahap).contains("Plesteran"));
+                        && !xlsxVol.contains("Tahap titik"));
+        check("v2.9 teks detail volume STA otomatis tanpa label tahap titik",
+                Volume.detailText(volTahap).contains("1. STA 0+010")
+                        && !Volume.detailText(volTahap).contains("STA 0+010 • 01-01-2026 • Plesteran"));
 
         // v2.5 tampilan volume rapi: format, tabel, HASIL AKHIR.
         check("v2.5 format angka Indonesia desimal tetap sejajar",
@@ -1569,6 +1568,68 @@ public class LogicTest {
                         && String.join(" ", segPendek28.lines).contains("0+096")
                         && String.join(" ", segPendek28.lines).contains("0+100")
                         && String.join(" ", segPendek28.lines).contains("4 m"));
+
+        // v2.9 tahap default tersembunyi + detail rumus/koefisien numerik.
+        Model.Project balingbing29 = proyekVolume();
+        addSeg(balingbing29, Logic.SIDE_LEFT, 2, 50, 200);
+        addSeg(balingbing29, Logic.SIDE_RIGHT, 2, 50, 69.8);
+        addSeg(balingbing29, Logic.SIDE_RIGHT, 2, 75, 200);
+        addSeg(balingbing29, Logic.SIDE_LEFT, 3, 50, 175);
+        addSeg(balingbing29, Logic.SIDE_RIGHT, 3, 50, 100);
+        addSeg(balingbing29, Logic.SIDE_RIGHT, 3, 150, 175);
+        addSeg(balingbing29, Logic.SIDE_LEFT, 4, 75, 175);
+        addSeg(balingbing29, Logic.SIDE_RIGHT, 4, 75, 100);
+        addSeg(balingbing29, Logic.SIDE_RIGHT, 4, 150, 175);
+        balingbing29.points.add(buatTitik(balingbing29, "0+025", .300,.310,.400,.410,.500,.200));
+        balingbing29.points.add(buatTitik(balingbing29, "0+050", .310,.300,.410,.400,.510,.190));
+        balingbing29.points.add(buatTitik(balingbing29, "0+075", .290,.300,.390,.400,.490,.210));
+        balingbing29.points.add(buatTitik(balingbing29, "0+100", .300,.290,.400,.390,.500,.200));
+        balingbing29.points.add(buatTitik(balingbing29, "0+125", .300,.300,.400,.400,.500,.200));
+        Volume.Result r29 = Volume.compute(balingbing29);
+        String detail29 = String.join("\n", Volume.detailedLines(balingbing29, r29));
+        check("v2.9 detail pasangan numerik persis contoh Balingbing",
+                detail29.contains("1. PASANGAN BATU 1:4")
+                        && detail29.contains("(0,300 + 0,400) / 2 x (0,500 + 0,200) x 150,0 m = 36,750 m³")
+                        && detail29.contains("x 144,8 m = 35,476 m³")
+                        && detail29.contains("Total volume pasangan = 36,750 + 35,476 = 72,226 m³")
+                        && detail29.contains("Batu = 72,226 x 1,200 = 86,671 m³"));
+        check("v2.9 detail plesteran acian koefisien dan total material",
+                detail29.contains("2. PLESTERAN 1:3, TEBAL 1,5 cm")
+                        && detail29.contains("Total luas plesteran = 100,00 + 60,00 = 160,00 m²")
+                        && detail29.contains("Semen = 160,00 x 7,776 = 1.244,16 kg")
+                        && detail29.contains("3. ACIAN (dalam + atas)")
+                        && detail29.contains("Total luas acian = 80,00 + 40,00 = 120,00 m²")
+                        && detail29.contains("Semen = 120,00 x 3,25 = 390,00 kg")
+                        && detail29.contains("TOTAL MATERIAL TERPAKAI")
+                        && detail29.contains("13.407,00 kg / 50 = 268,14 zak"));
+        boolean detailPageBreak29 = false;
+        for (ExportPlan.Block b : ExportPlan.volumeBlocks(
+                balingbing29, ExportPlan.CONTENT_W, 1f))
+            if (b.title.equals("Detail Rumus & Koefisien") && b.pageBreakBefore)
+                detailPageBreak29 = true;
+        check("v2.9 PDF volume ringkasan dan detail rumus 2 halaman",
+                detailPageBreak29 && ExportPlan.pdfVolumePages(balingbing29) == 2
+                        && ExportPlan.pdfPageCount(balingbing29) >= 10);
+        String xlsx29 = "";
+        try {
+            byte[] xb = XlsxExport.build(balingbing29, "Balingbing", true);
+            StringBuilder all = new StringBuilder();
+            try (java.util.zip.ZipInputStream zin = new java.util.zip.ZipInputStream(
+                    new java.io.ByteArrayInputStream(xb))) {
+                java.util.zip.ZipEntry ze;
+                while ((ze = zin.getNextEntry()) != null)
+                    all.append(new String(zin.readAllBytes(),
+                            java.nio.charset.StandardCharsets.UTF_8)).append("\n");
+            }
+            xlsx29 = all.toString();
+        } catch (Exception e) {
+            check("v2.9 xlsx detail terbuat (" + e + ")", false);
+        }
+        check("v2.9 xlsx detail rumus hidup tanpa tahap titik",
+                xlsx29.contains("Detail Rumus &amp; Koefisien (rumus hidup)")
+                        && xlsx29.contains("Total volume pasangan =")
+                        && xlsx29.contains("TEXT(")
+                        && !xlsx29.contains("Tahap titik"));
 
         System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
         if (failed > 0) System.exit(1);

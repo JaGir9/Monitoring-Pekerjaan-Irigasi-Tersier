@@ -949,7 +949,7 @@ public final class XlsxExport {
      */
     private static Sheet sheetVolume(Model.Project p, String label, Styles st) {
         Sheet s = new Sheet("Volume");
-        s.colWidths = new double[]{6, 20, 14, 11, 11, 11, 11, 11, 11, 11, 11, 18, 16};
+        s.colWidths = new double[]{6, 20, 14, 11, 11, 11, 11, 11, 11, 11, 11, 18};
         s.freezeRow = 5;
         s.printTitleRows = 4;
         Volume.Result r = Volume.compute(p);
@@ -963,9 +963,8 @@ public final class XlsxExport {
                         + "rata-rata/volume/material berubah otomatis. Hanya volume "
                         + "terpasang, tanpa material masuk/sisa. B1/B2 hanya tercatat, "
                         + "tidak dipakai hitungan. Kolom B cukup isi angka STA "
-                        + "(mis. 0+025), kolom L menampilkan STA otomatis berumus; "
-                        + "kolom M label tahap titik (keterangan saja). "
-                        + Volume.SOURCE, 13);
+                        + "(mis. 0+025), kolom L menampilkan STA otomatis berumus. "
+                        + Volume.SOURCE, 12);
 
         int first = 5;
         int last = first + n + VOL_EXTRA_ROWS - 1;
@@ -1002,13 +1001,12 @@ public final class XlsxExport {
 
         // --- Tabel titik ukur ---
         s.put(3, 1, Cell.text("Titik Ukur STA (dimensi meter; B1/B2 tercatat opsional, tidak dipakai hitungan)", st.label()));
-        s.merge(3, 1, 3, 13);
+        s.merge(3, 1, 3, 12);
         headerRow(s, st, 4, "No", "STA titik\n(isi angka saja)", "Tanggal",
                 "a1\n(atas pasangan kiri)", "a2\n(atas pasangan kanan)",
                 "b1\n(bawah pasangan kiri)", "b2\n(bawah pasangan kanan)",
                 "H\n(tinggi)", "t", "B1 bukaan atas\nsaluran (tercatat)",
-                "B2 dasar\nsaluran (tercatat)", "STA otomatis\n(rumus)",
-                "Tahap titik");
+                "B2 dasar\nsaluran (tercatat)", "STA otomatis\n(rumus)");
         for (int i = 0; i < n + VOL_EXTRA_ROWS; i++) {
             int row = first + i;
             Model.MeasurePoint pt = i < n ? p.points.get(i) : null;
@@ -1028,12 +1026,10 @@ public final class XlsxExport {
                         : Cell.num(pt.capB1, st.inputNum3()));
                 s.put(row, 11, pt.capB2 == null ? Cell.blank(st.inputNum3())
                         : Cell.num(pt.capB2, st.inputNum3()));
-                s.put(row, 13, Cell.text(Volume.stageLabel(pt.stage), st.input()));
             } else {
                 s.put(row, 2, Cell.blank(st.input()));
                 s.put(row, 3, Cell.blank(st.inputDate()));
                 for (int c = 4; c <= 11; c++) s.put(row, c, Cell.blank(st.inputNum3()));
-                s.put(row, 13, Cell.text(Volume.STAGE_PASANGAN, st.input()));
             }
             // STA otomatis berumus dari kolom B: angka STA diberi awalan
             // "STA ", yang sudah ada STA tidak dobel, nama bebas apa adanya.
@@ -1043,10 +1039,8 @@ public final class XlsxExport {
                             + "),\"STA \"&TRIM(B" + row + ")),TRIM(B" + row + ")))",
                     pt == null ? "" : Volume.displayPointName(pt.name, i),
                     st.formulaText()));
-            s.validations.add(new String[]{"M" + row,
-                    "\"Pasangan Batu,Plesteran,Acian\""});
         }
-        s.autoFilter = "A4:M" + last;
+        s.autoFilter = "A4:L" + last;
         // Rata-rata AVERAGE dari semua titik (baris kosong tidak dihitung).
         s.put(avgRow, 1, Cell.text("Rata-rata dari semua titik (rumus)", st.label()));
         s.merge(avgRow, 1, avgRow, 3);
@@ -1065,7 +1059,7 @@ public final class XlsxExport {
         s.put(countRow, 4, Cell.formula("COUNT(D$" + first + ":D$" + last + ")",
                 n, st.formula()));
         s.put(countRow, 5, Cell.text("titik. Tanpa titik volume = 0.", st.note()));
-        s.merge(countRow, 5, countRow, 13);
+        s.merge(countRow, 5, countRow, 12);
 
         // --- Pengaturan ---
         sectionRow(s, st, setSection, "Pengaturan Volume");
@@ -1260,10 +1254,81 @@ public final class XlsxExport {
         settingNum(s, st, kSemenAc, "Semen per m² acian (kg)",
                 Volume.KOEF_SEMEN_ACIAN, "");
 
-        // --- Rumus + catatan ---
-        sectionRow(s, st, rumusSection, "Rumus, Koefisien & Sumber");
+        // --- Detail rumus + koefisien numerik berumus hidup (v2.9) ---
+        sectionRow(s, st, rumusSection, "Detail Rumus & Koefisien (rumus hidup)");
         int rr = rumusSection + 1;
-        for (String line : Volume.formulaLines()) {
+        Volume.Result xr = new Volume.Result();
+        xr.pointCount = n;
+        xr.avgA1 = r.avgA1; xr.avgA2 = r.avgA2; xr.avgB1 = r.avgB1; xr.avgB2 = r.avgB2;
+        xr.avgH = r.avgH; xr.avgT = r.avgT;
+        xr.pasanganLenLeft = pasL; xr.pasanganLenRight = pasR;
+        xr.plesterLenLeft = plesL; xr.plesterLenRight = plesR;
+        xr.acianLenLeft = acL; xr.acianLenRight = acR;
+        xr.plesterHeight = r.plesterHeight; xr.acianHeight = r.acianHeight;
+        xr.pasanganLeft = pasVolL; xr.pasanganRight = pasVolR; xr.pasanganTotal = pasTot;
+        xr.plesterLeft = plesVolL; xr.plesterRight = plesVolR; xr.plesterTotal = plesTot;
+        xr.acianLeft = acVolL; xr.acianRight = acVolR; xr.acianTotal = acTot;
+        xr.batu = pasTot * Volume.KOEF_BATU_PER_M3;
+        xr.pasirPasangan = pasTot * Volume.KOEF_PASIR_PASANGAN;
+        xr.pasirPlester = plesTot * Volume.KOEF_PASIR_PLESTER;
+        xr.pasirTotal = xr.pasirPasangan + xr.pasirPlester;
+        xr.semenPasangan = pasTot * Volume.KOEF_SEMEN_PASANGAN;
+        xr.semenPlester = plesTot * Volume.KOEF_SEMEN_PLESTER;
+        xr.semenAcian = acTot * Volume.KOEF_SEMEN_ACIAN;
+        xr.semenTotalKg = semenTot;
+        xr.semenTotalZak = semenTot / Volume.KG_PER_ZAK;
+        xr.semenZakBulat = Volume.zakBulat(semenTot);
+        String tx3 = "\"#,##0.000\"", tx2 = "\"#,##0.00\"", tx1 = "\"#,##0.0\"";
+        String[] detailFormulas = {
+            null,
+            "\"Kiri = (rata a1 + rata b1) / 2 x (rata H + rata t) x panjang kiri\"",
+            "\"= (\"&TEXT(" + avgA1 + "," + tx3 + ")&\" + \"&TEXT(" + avgB1 + "," + tx3
+                    + ")&\") / 2 x (\"&TEXT(" + avgH + "," + tx3 + ")&\" + \"&TEXT(" + avgT + "," + tx3
+                    + ")&\") x \"&TEXT($F$" + lenPasL + "," + tx1 + ")&\" m = \"&TEXT($D$" + volPas + "," + tx3 + ")&\" m³\"",
+            "\"Kanan = (rata a2 + rata b2) / 2 x (rata H + rata t) x panjang kanan\"",
+            "\"= (\"&TEXT(" + avgA2 + "," + tx3 + ")&\" + \"&TEXT(" + avgB2 + "," + tx3
+                    + ")&\") / 2 x (\"&TEXT(" + avgH + "," + tx3 + ")&\" + \"&TEXT(" + avgT + "," + tx3
+                    + ")&\") x \"&TEXT($F$" + lenPasR + "," + tx1 + ")&\" m = \"&TEXT($E$" + volPas + "," + tx3 + ")&\" m³\"",
+            "\"Total volume pasangan = \"&TEXT($D$" + volPas + "," + tx3 + ")&\" + \"&TEXT($E$" + volPas + "," + tx3 + ")&\" = \"&TEXT($F$" + volPas + "," + tx3 + ")&\" m³\"",
+            "\"Koefisien per 1 m³: batu \"&TEXT($D$" + kBatu + "," + tx3 + ")&\" m³ • semen \"&TEXT($D$" + kSemenPas + "," + tx1 + ")&\" kg • pasir \"&TEXT($D$" + kPasirPas + "," + tx3 + ")&\" m³\"",
+            "\"Batu = \"&TEXT($F$" + volPas + "," + tx3 + ")&\" x \"&TEXT($D$" + kBatu + "," + tx3 + ")&\" = \"&TEXT($D$" + matBatu + "," + tx3 + ")&\" m³\"",
+            "\"Semen = \"&TEXT($F$" + volPas + "," + tx3 + ")&\" x \"&TEXT($D$" + kSemenPas + "," + tx1 + ")&\" = \"&TEXT($D$" + matSemenPas + "," + tx2 + ")&\" kg\"",
+            "\"Pasir = \"&TEXT($F$" + volPas + "," + tx3 + ")&\" x \"&TEXT($D$" + kPasirPas + "," + tx3 + ")&\" = \"&TEXT($D$" + matPasirPas + "," + tx3 + ")&\" m³\"",
+            null,
+            "\"Kiri = (tinggi plesteran terpilih \"&TEXT($D$" + hPles + "," + tx3 + ")&\" + rata a1 \"&TEXT(" + avgA1 + "," + tx3 + ")&\") x panjang plesteran kiri \"&TEXT($F$" + lenPlesL + "," + tx1 + ")&\" m = \"&TEXT($D$" + volPles + "," + tx2 + ")&\" m²\"",
+            "\"Kanan = (tinggi plesteran terpilih \"&TEXT($D$" + hPles + "," + tx3 + ")&\" + rata a2 \"&TEXT(" + avgA2 + "," + tx3 + ")&\") x panjang plesteran kanan \"&TEXT($F$" + lenPlesR + "," + tx1 + ")&\" m = \"&TEXT($E$" + volPles + "," + tx2 + ")&\" m²\"",
+            "\"Total luas plesteran = \"&TEXT($D$" + volPles + "," + tx2 + ")&\" + \"&TEXT($E$" + volPles + "," + tx2 + ")&\" = \"&TEXT($F$" + volPles + "," + tx2 + ")&\" m²\"",
+            "\"Koefisien per 1 m²: semen \"&TEXT($D$" + kSemenPles + "," + tx3 + ")&\" kg • pasir \"&TEXT($D$" + kPasirPles + "," + tx3 + ")&\" m³\"",
+            "\"Semen = \"&TEXT($F$" + volPles + "," + tx2 + ")&\" x \"&TEXT($D$" + kSemenPles + "," + tx3 + ")&\" = \"&TEXT($D$" + matSemenPles + "," + tx2 + ")&\" kg\"",
+            "\"Pasir = \"&TEXT($F$" + volPles + "," + tx2 + ")&\" x \"&TEXT($D$" + kPasirPles + "," + tx3 + ")&\" = \"&TEXT($D$" + matPasirPles + "," + tx3 + ")&\" m³\"",
+            null,
+            "\"Kiri = (tinggi acian terpilih \"&TEXT($D$" + hAc + "," + tx3 + ")&\" + rata a1 \"&TEXT(" + avgA1 + "," + tx3 + ")&\") x panjang acian kiri \"&TEXT($F$" + lenAcL + "," + tx1 + ")&\" m = \"&TEXT($D$" + volAc + "," + tx2 + ")&\" m²\"",
+            "\"Kanan = (tinggi acian terpilih \"&TEXT($D$" + hAc + "," + tx3 + ")&\" + rata a2 \"&TEXT(" + avgA2 + "," + tx3 + ")&\") x panjang acian kanan \"&TEXT($F$" + lenAcR + "," + tx1 + ")&\" m = \"&TEXT($E$" + volAc + "," + tx2 + ")&\" m²\"",
+            "\"Total luas acian = \"&TEXT($D$" + volAc + "," + tx2 + ")&\" + \"&TEXT($E$" + volAc + "," + tx2 + ")&\" = \"&TEXT($F$" + volAc + "," + tx2 + ")&\" m²\"",
+            "\"Koefisien per 1 m²: semen \"&TEXT($D$" + kSemenAc + "," + tx2 + ")&\" kg\"",
+            "\"Semen = \"&TEXT($F$" + volAc + "," + tx2 + ")&\" x \"&TEXT($D$" + kSemenAc + "," + tx2 + ")&\" = \"&TEXT($D$" + matSemenAc + "," + tx2 + ")&\" kg\"",
+            null,
+            "\"Batu \"&TEXT($D$" + matBatu + "," + tx3 + ")&\" m³ • Pasir \"&TEXT($D$" + matPasirPas + "," + tx3 + ")&\" + \"&TEXT($D$" + matPasirPles + "," + tx3 + ")&\" = \"&TEXT($D$" + matPasirTot + "," + tx3 + ")&\" m³\"",
+            "\"Semen \"&TEXT($D$" + matSemenPas + "," + tx2 + ")&\" + \"&TEXT($D$" + matSemenPles + "," + tx2 + ")&\" + \"&TEXT($D$" + matSemenAc + "," + tx2 + ")&\" = \"&TEXT($D$" + matSemenTot + "," + tx2 + ")&\" kg / 50 = \"&TEXT($D$" + matSemenTot + "/50," + tx2 + ")&\" zak, dibulatkan ke atas menjadi \"&$D$" + matZak + "&\" zak utuh\""
+        };
+        java.util.List<String> detailCached = new java.util.ArrayList<>();
+        for (Volume.CalcSection section : Volume.detailedSections(p, xr)) {
+            detailCached.add(section.title);
+            detailCached.addAll(section.lines);
+        }
+        for (int i = 0; i < detailCached.size(); i++) {
+            String cached = detailCached.get(i);
+            String formula = i < detailFormulas.length ? detailFormulas[i] : null;
+            if (formula == null)
+                s.put(rr, 1, Cell.text(cached, st.label()));
+            else
+                s.put(rr, 1, Cell.formulaText(formula, cached, st.formulaText()));
+            s.merge(rr, 1, rr, 11);
+            s.rowHeights.put(rr, 30.0);
+            rr++;
+        }
+        for (String line : Volume.detailedNotes(xr)) {
+            if (line.startsWith("Pembulatan semen:")) continue;
             s.put(rr, 1, Cell.text(line, st.cell()));
             s.merge(rr, 1, rr, 11);
             s.rowHeights.put(rr, 30.0);

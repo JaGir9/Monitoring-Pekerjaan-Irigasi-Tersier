@@ -1125,7 +1125,7 @@ public class MainActivity extends Activity {
         }
         // Rumus & koefisien kecil, bisa dilipat.
         Button toggle = btn(volumeFormulaOpen
-                        ? "Rumus & Koefisien \u25B2" : "Rumus & Koefisien \u25BC",
+                        ? "Detail Rumus & Koefisien \u25B2" : "Detail Rumus & Koefisien \u25BC",
                 v -> {
                     volumeFormulaOpen = !volumeFormulaOpen;
                     refreshVolume();
@@ -1135,10 +1135,17 @@ public class MainActivity extends Activity {
         toggleRow.addView(toggle);
         box.addView(toggleRow);
         if (volumeFormulaOpen) {
-            StringBuilder rumus = new StringBuilder();
-            for (String line : Volume.formulaLines(r))
-                rumus.append(line).append("\n\n");
-            box.addView(tv(rumus.toString().trim(), 12, false, 0xFF546E5A));
+            for (Volume.CalcSection section : Volume.detailedSections(project, r)) {
+                box.addView(tv(section.title, 13, true, 0xFF1B3A24));
+                StringBuilder rumus = new StringBuilder();
+                for (String line : section.lines)
+                    rumus.append(line).append("\n");
+                box.addView(tv(rumus.toString().trim(), 12, false, 0xFF37474F));
+            }
+            StringBuilder catatan = new StringBuilder();
+            for (String line : Volume.detailedNotes(r))
+                catatan.append(line).append("\n\n");
+            box.addView(tv(catatan.toString().trim(), 12, false, 0xFF546E5A));
         }
         addButtonGrid(box,
                 btn("+ Titik Ukur STA", v -> showPointDialog(null)),
@@ -1151,8 +1158,6 @@ public class MainActivity extends Activity {
         LinearLayout box = formBox();
         EditText name = input("0+025",
                 existing != null ? Volume.editPointName(existing.name) : "", false);
-        Spinner stageSp = spinner(java.util.Arrays.asList(Volume.STAGES),
-                existing != null ? Volume.stageIndex(existing.stage) : 0);
         String todayIso = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
                 .format(new java.util.Date());
         EditText dateInput = input("Tanggal ukur, mis. 26-12-2026",
@@ -1189,9 +1194,6 @@ public class MainActivity extends Activity {
         box.addView(tv("STA titik (cukup angka, tulisan STA otomatis; "
                 + "atau nama bebas mis. Titik A)", 13, true, 0xFF37474F));
         box.addView(name);
-        box.addView(tv("Tahap saat titik diukur (keterangan saja, "
-                + "rata-rata tetap digabung semua titik)", 13, true, 0xFF37474F));
-        box.addView(stageSp);
         box.addView(tv("Tanggal ukur", 13, true, 0xFF37474F));
         box.addView(dateInput);
         box.addView(pickDate);
@@ -1231,7 +1233,7 @@ public class MainActivity extends Activity {
                                 ? existing : new Model.MeasurePoint();
                         if (existing == null) pt.id = project.newId();
                         pt.name = name.getText().toString().trim();
-                        pt.stage = Volume.STAGES[stageSp.getSelectedItemPosition()];
+                        pt.stage = Volume.STAGE_PASANGAN; // default tersembunyi, tidak ditampilkan
                         pt.date = dateIso;
                         pt.a1 = va1; pt.a2 = va2; pt.b1 = vb1; pt.b2 = vb2;
                         pt.h = vh; pt.t = vt;
@@ -2665,7 +2667,7 @@ public class MainActivity extends Activity {
         Volume.Result vr = Volume.compute(project);
         sb.append("\nVOLUME TERPASANG\n");
         sb.append("TITIK UKUR STA\n");
-        sb.append("No;STA titik;Tahap;Tanggal;a1 lebar atas pasangan kiri (m);"
+        sb.append("No;STA titik;Tanggal;a1 lebar atas pasangan kiri (m);"
                 + "a2 lebar atas pasangan kanan (m);b1 lebar bawah pasangan kiri (m);"
                 + "b2 lebar bawah pasangan kanan (m);H (m);t (m);"
                 + "B1 lebar bukaan atas saluran tercatat (m);"
@@ -2674,7 +2676,6 @@ public class MainActivity extends Activity {
             Model.MeasurePoint pt = project.points.get(i);
             sb.append(i + 1).append(";")
                     .append(csvCell(Volume.displayPointName(pt.name, i))).append(";")
-                    .append(csvCell(Volume.stageLabel(pt.stage))).append(";")
                     .append(pt.date == null || pt.date.isEmpty()
                             ? "" : Logic.formatDateId(pt.date)).append(";")
                     .append(trimNumber(pt.a1)).append(";")
@@ -2691,8 +2692,8 @@ public class MainActivity extends Activity {
         sb.append("RINGKASAN VOLUME\n");
         for (String line : Volume.resultLines(project, vr))
             sb.append(csvCell(line)).append("\n");
-        sb.append("RUMUS;KOEFISIEN;SUMBER\n");
-        for (String line : Volume.formulaLines(vr))
+        sb.append("DETAIL RUMUS & KOEFISIEN\n");
+        for (String line : Volume.detailedLines(project, vr))
             sb.append(csvCell(line)).append("\n");
         return sb.toString();
     }

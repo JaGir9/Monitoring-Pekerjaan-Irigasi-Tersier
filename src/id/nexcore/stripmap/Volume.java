@@ -351,12 +351,11 @@ public final class Volume {
         return m.matches() ? m.group(1) : s;
     }
 
-    /** Judul satu titik: "1. STA 0+000 • 26-12-2026 • Plesteran". */
+    /** Judul satu titik: "1. STA 0+000 • 26-12-2026" (tahap default tersembunyi). */
     public static String pointTitle(Model.MeasurePoint pt, int index) {
         return (index + 1) + ". " + displayPointName(pt.name, index)
                 + " \u2022 " + (pt.date == null || pt.date.isEmpty()
-                        ? "tanggal belum diisi" : Logic.formatDateId(pt.date))
-                + " \u2022 " + stageLabel(pt.stage);
+                        ? "tanggal belum diisi" : Logic.formatDateId(pt.date));
     }
 
     /** Dimensi satu titik satu baris kecil: "a1 0,300 \u2022 a2 0,300 \u2022 ... m". */
@@ -508,6 +507,120 @@ public final class Volume {
                 + r.semenZakBulat + " zak.";
     }
 
+    /** Satu bagian detail hitungan numerik (v2.9). */
+    public static final class CalcSection {
+        public final String title;
+        public final List<String> lines = new ArrayList<>();
+        public CalcSection(String title) { this.title = title; }
+    }
+
+    private static String lenSource(Double override) {
+        return override != null ? "manual" : "otomatis strip map";
+    }
+
+    /**
+     * Detail rumus + koefisien dengan angka aslinya (v2.9), sama seperti
+     * contoh laporan yang disetujui: pasangan batu, plesteran, acian,
+     * lalu total material. Panjang mengikuti strip map per sisi kecuali
+     * override manual, dan sumber panjangnya ditulis eksplisit.
+     */
+    public static List<CalcSection> detailedSections(Model.Project p, Result r) {
+        Model.VolumeSettings s = p.volume == null
+                ? new Model.VolumeSettings() : p.volume;
+        List<CalcSection> out = new ArrayList<>();
+
+        CalcSection pas = new CalcSection("1. PASANGAN BATU 1:4");
+        pas.lines.add("Kiri = (rata a1 + rata b1) / 2 x (rata H + rata t) x panjang kiri ("
+                + lenSource(s.pasanganLeftOverride) + ")");
+        pas.lines.add("= (" + fmtDim(r.avgA1) + " + " + fmtDim(r.avgB1) + ") / 2 x ("
+                + fmtDim(r.avgH) + " + " + fmtDim(r.avgT) + ") x "
+                + fmtDec(r.pasanganLenLeft, 1) + " m = " + fmtVol(r.pasanganLeft) + " m³");
+        pas.lines.add("Kanan = (rata a2 + rata b2) / 2 x (rata H + rata t) x panjang kanan ("
+                + lenSource(s.pasanganRightOverride) + ")");
+        pas.lines.add("= (" + fmtDim(r.avgA2) + " + " + fmtDim(r.avgB2) + ") / 2 x ("
+                + fmtDim(r.avgH) + " + " + fmtDim(r.avgT) + ") x "
+                + fmtDec(r.pasanganLenRight, 1) + " m = " + fmtVol(r.pasanganRight) + " m³");
+        pas.lines.add("Total volume pasangan = " + fmtVol(r.pasanganLeft) + " + "
+                + fmtVol(r.pasanganRight) + " = " + fmtVol(r.pasanganTotal) + " m³");
+        pas.lines.add("Koefisien per 1 m³: batu 1,200 m³ • semen 163 kg • pasir 0,520 m³");
+        pas.lines.add("Batu = " + fmtVol(r.pasanganTotal) + " x 1,200 = "
+                + fmtVol(r.batu) + " m³");
+        pas.lines.add("Semen = " + fmtVol(r.pasanganTotal) + " x 163 = "
+                + fmtDec(r.semenPasangan, 2) + " kg");
+        pas.lines.add("Pasir = " + fmtVol(r.pasanganTotal) + " x 0,520 = "
+                + fmtVol(r.pasirPasangan) + " m³");
+        out.add(pas);
+
+        CalcSection ples = new CalcSection("2. PLESTERAN 1:3, TEBAL 1,5 cm (dalam + atas)");
+        ples.lines.add("Kiri = (tinggi plesteran terpilih (" + heightModeLabel(s.plesterHeightMode)
+                + ") " + fmtDim(r.plesterHeight) + " + rata a1 " + fmtDim(r.avgA1)
+                + ") x panjang plesteran kiri (" + lenSource(s.plesterLeftOverride) + ") "
+                + fmtDec(r.plesterLenLeft, 1) + " m = " + fmtArea(r.plesterLeft) + " m²");
+        ples.lines.add("Kanan = (tinggi plesteran terpilih (" + heightModeLabel(s.plesterHeightMode)
+                + ") " + fmtDim(r.plesterHeight) + " + rata a2 " + fmtDim(r.avgA2)
+                + ") x panjang plesteran kanan (" + lenSource(s.plesterRightOverride) + ") "
+                + fmtDec(r.plesterLenRight, 1) + " m = " + fmtArea(r.plesterRight) + " m²");
+        ples.lines.add("Total luas plesteran = " + fmtArea(r.plesterLeft) + " + "
+                + fmtArea(r.plesterRight) + " = " + fmtArea(r.plesterTotal) + " m²");
+        ples.lines.add("Koefisien per 1 m²: semen 7,776 kg • pasir 0,023 m³");
+        ples.lines.add("Semen = " + fmtArea(r.plesterTotal) + " x 7,776 = "
+                + fmtDec(r.semenPlester, 2) + " kg");
+        ples.lines.add("Pasir = " + fmtArea(r.plesterTotal) + " x 0,023 = "
+                + fmtVol(r.pasirPlester) + " m³");
+        out.add(ples);
+
+        CalcSection ac = new CalcSection("3. ACIAN (dalam + atas)");
+        ac.lines.add("Kiri = (tinggi acian terpilih (" + heightModeLabel(s.acianHeightMode)
+                + ") " + fmtDim(r.acianHeight) + " + rata a1 " + fmtDim(r.avgA1)
+                + ") x panjang acian kiri (" + lenSource(s.acianLeftOverride) + ") "
+                + fmtDec(r.acianLenLeft, 1) + " m = " + fmtArea(r.acianLeft) + " m²");
+        ac.lines.add("Kanan = (tinggi acian terpilih (" + heightModeLabel(s.acianHeightMode)
+                + ") " + fmtDim(r.acianHeight) + " + rata a2 " + fmtDim(r.avgA2)
+                + ") x panjang acian kanan (" + lenSource(s.acianRightOverride) + ") "
+                + fmtDec(r.acianLenRight, 1) + " m = " + fmtArea(r.acianRight) + " m²");
+        ac.lines.add("Total luas acian = " + fmtArea(r.acianLeft) + " + "
+                + fmtArea(r.acianRight) + " = " + fmtArea(r.acianTotal) + " m²");
+        ac.lines.add("Koefisien per 1 m²: semen 3,25 kg");
+        ac.lines.add("Semen = " + fmtArea(r.acianTotal) + " x 3,25 = "
+                + fmtDec(r.semenAcian, 2) + " kg");
+        out.add(ac);
+
+        CalcSection total = new CalcSection("TOTAL MATERIAL TERPAKAI");
+        total.lines.add("Batu " + fmtVol(r.batu) + " m³ • Pasir "
+                + fmtVol(r.pasirPasangan) + " + " + fmtVol(r.pasirPlester)
+                + " = " + fmtVol(r.pasirTotal) + " m³");
+        total.lines.add("Semen " + fmtDec(r.semenPasangan, 2) + " + "
+                + fmtDec(r.semenPlester, 2) + " + " + fmtDec(r.semenAcian, 2)
+                + " = " + fmtDec(r.semenTotalKg, 2) + " kg / 50 = "
+                + fmtDec(r.semenTotalZak, 2) + " zak, dibulatkan ke atas menjadi "
+                + r.semenZakBulat + " zak utuh");
+        out.add(total);
+        return out;
+    }
+
+    /** Catatan penutup detail hitungan, pembulatan semen paling bawah. */
+    public static List<String> detailedNotes(Result r) {
+        List<String> out = new ArrayList<>();
+        out.add("B1 = lebar bukaan atas saluran, B2 = lebar dasar saluran: "
+                + "tercatat opsional saja (B1*/B2*), tidak dipakai hitungan volume, "
+                + "plesteran, acian, maupun material.");
+        out.add(SOURCE + " Hanya volume terpasang; material masuk / sisa stok "
+                + "tidak dihitung.");
+        out.add(semenRoundingLine(r));
+        return out;
+    }
+
+    /** Detail hitungan numerik diratakan untuk teks/CSV. */
+    public static List<String> detailedLines(Model.Project p, Result r) {
+        List<String> out = new ArrayList<>();
+        for (CalcSection section : detailedSections(p, r)) {
+            out.add(section.title);
+            out.addAll(section.lines);
+        }
+        out.addAll(detailedNotes(r));
+        return out;
+    }
+
     /** Rumus + koefisien + sumber ringkas, sama di UI dan semua ekspor. */
     public static List<String> formulaLines() {
         return formulaLines(null);
@@ -550,8 +663,8 @@ public final class Volume {
                 sb.append(pointLine(p.points.get(i), i)).append("\n");
         }
         for (String line : resultLines(p, r)) sb.append(line).append("\n");
-        sb.append("Rumus & Koefisien\n");
-        for (String line : formulaLines(r)) sb.append(line).append("\n");
+        sb.append("Detail Rumus & Koefisien\n");
+        for (String line : detailedLines(p, r)) sb.append(line).append("\n");
         return sb.toString();
     }
 }

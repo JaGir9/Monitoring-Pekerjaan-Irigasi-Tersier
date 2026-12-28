@@ -57,6 +57,8 @@ public final class ExportPlan {
         public double persen = -1; // <0 = tanpa progress bar
         public boolean warn = false;
         public boolean hatch = false; // swatch arsir pengecualian
+        public boolean pageBreakBefore = false; // detail rumus mulai halaman PDF baru
+        public boolean compactText = false; // detail rumus rapat satu halaman
         public float height = 0;
     }
 
@@ -341,6 +343,11 @@ public final class ExportPlan {
         float y = 0;
         for (int i = 0; i < blocks.size(); i++) {
             Block b = blocks.get(i);
+            if (b.pageBreakBefore && y > 0) {
+                pages.add(page);
+                page = new ArrayList<>();
+                y = 0;
+            }
             float need = b.height;
             // Kepala kartu/judul bagian jangan yatim di kaki halaman.
             if ((b.kind == KIND_CARD_HEADER || b.kind == KIND_SECTION)
@@ -387,11 +394,19 @@ public final class ExportPlan {
     }
 
     private static Block textBlock(int cardId, String text, float width, float scale) {
+        return textBlock(cardId, text, width, scale, false);
+    }
+
+    private static Block textBlock(int cardId, String text, float width,
+                                   float scale, boolean compact) {
         Block b = new Block();
         b.kind = KIND_TEXT;
         b.cardId = cardId;
-        b.lines = wrap(text, width - 28f * scale, TEXT_SIZE * scale);
-        b.height = b.lines.size() * LINE_H * scale + 7f * scale;
+        b.compactText = compact;
+        float size = (compact ? 9f : TEXT_SIZE) * scale;
+        float lineH = (compact ? 11f : LINE_H) * scale;
+        b.lines = wrap(text, width - 28f * scale, size);
+        b.height = b.lines.size() * lineH + (compact ? 2f : 7f) * scale;
         return b;
     }
 
@@ -401,7 +416,7 @@ public final class ExportPlan {
         b.cardId = 10;
         b.title = Volume.pointTitle(pt, index);
         b.subtitle = Volume.pointDims(pt);
-        b.height = 34f * scale;
+        b.height = 27f * scale;
         return b;
     }
 
@@ -411,7 +426,7 @@ public final class ExportPlan {
         b.cardId = 10;
         b.title = "Rata-rata dari " + r.pointCount + " titik ukur (m)";
         for (String[] row : Volume.averageCells(r)) b.rows.add(row);
-        b.height = 58f * scale;
+        b.height = 50f * scale;
         return b;
     }
 
@@ -420,7 +435,7 @@ public final class ExportPlan {
         b.kind = KIND_TABLE;
         b.cardId = 10;
         b.rows = Volume.tableRows(p, r);
-        b.height = (b.rows.size() * 19f + 10f) * scale;
+        b.height = (b.rows.size() * 16.5f + 8f) * scale;
         return b;
     }
 
@@ -430,7 +445,7 @@ public final class ExportPlan {
         b.cardId = 10;
         b.title = "HASIL AKHIR";
         b.rows = Volume.conclusionRows(r);
-        b.height = (30f + b.rows.size() * 21f + 10f) * scale;
+        b.height = (26f + b.rows.size() * 18f + 8f) * scale;
         return b;
     }
 
@@ -439,14 +454,15 @@ public final class ExportPlan {
         b.kind = KIND_SUBHEAD;
         b.cardId = 10;
         b.title = title;
-        b.height = 24f * scale;
+        b.height = 18f * scale;
         return b;
     }
 
     /**
      * Blok Volume Terpasang rapi (v2.5): kepala ringkas, titik ringkas,
      * kotak rata-rata, tabel Kiri/Kanan/Total, kotak HASIL AKHIR paling
-     * akhir, lalu Rumus & Koefisien kecil. Dipakai PDF dan PNG
+     * akhir, lalu Detail Rumus & Koefisien numerik di halaman PDF
+     * berikutnya. Dipakai PDF dan PNG
      * Volume/Lengkap; pagination memecahnya bila titiknya banyak.
      */
     public static List<Block> volumeBlocks(Model.Project p, float width, float scale) {
@@ -471,9 +487,16 @@ public final class ExportPlan {
                     + "yang tidak ditemukan, panjang otomatisnya 0 "
                     + "(pakai override manual).", width, scale));
         out.add(conclusionBlock(r, scale));
-        out.add(subheadBlock("Rumus & Koefisien", scale));
-        for (String line : Volume.formulaLines(r))
-            out.add(textBlock(10, line, width, scale));
+        Block detailHead = subheadBlock("Detail Rumus & Koefisien", scale);
+        detailHead.pageBreakBefore = true;
+        out.add(detailHead);
+        for (Volume.CalcSection section : Volume.detailedSections(p, r)) {
+            out.add(subheadBlock(section.title, scale));
+            for (String line : section.lines)
+                out.add(textBlock(10, line, width, scale, true));
+        }
+        for (String line : Volume.detailedNotes(r))
+            out.add(textBlock(10, line, width, scale, true));
         return out;
     }
 
