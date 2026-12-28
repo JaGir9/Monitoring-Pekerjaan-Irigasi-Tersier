@@ -263,6 +263,20 @@ public class MainActivity extends Activity {
         return b;
     }
 
+    /**
+     * Tombol selebar form untuk susunan vertikal. btn() bawaan memakai
+     * lebar 0 + bobot untuk baris horizontal; di form vertikal bobot itu
+     * membuat tombol tidak terlihat dan jaraknya sangat jauh.
+     */
+    private Button fullWidthButton(Button b) {
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.setMargins(0, dp(3), 0, dp(3));
+        b.setLayoutParams(lp);
+        return b;
+    }
+
     private LinearLayout rowOf(View... views) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -1279,10 +1293,10 @@ public class MainActivity extends Activity {
         staLabels.addView(backLabel);
         box.addView(staLabels);
         box.addView(staResult);
-        box.addView(staHelpToggle);
+        box.addView(fullWidthButton(staHelpToggle));
         box.addView(staHelp);
         box.addView(tv("Tanggal ukur", 13, true, 0xFF37474F));
-        box.addView(dateButton);
+        box.addView(fullWidthButton(dateButton));
         box.addView(tv("Dimensi penampang (meter, koma desimal). "
                 + "a = lebar atas pasangan (dipakai plester/acian), "
                 + "b = lebar bawah pasangan, 1 = kiri, 2 = kanan.", 12, false, 0xFF546E5A));
@@ -1887,7 +1901,7 @@ public class MainActivity extends Activity {
         box.addView(computed);
         box.addView(tv("Tanggal update", 13, true, 0xFF37474F));
         box.addView(dateInput);
-        box.addView(pickDate);
+        box.addView(fullWidthButton(pickDate));
         box.addView(tv("Catatan", 13, true, 0xFF37474F)); box.addView(note);
         updateComputed.run();
 
