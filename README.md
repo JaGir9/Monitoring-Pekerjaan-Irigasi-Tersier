@@ -59,10 +59,14 @@ sudah tersimpan.
   progress bar berwarna.
 - **Volume terpasang dari titik ukur STA** (di bawah rekap): tambah /
   edit / hapus titik ukur per pekerjaan, tersimpan lokal dan bisa
-  dilanjutkan kapan pun. Tiap titik berisi STA titik (cukup ketik
-  angkanya, misalnya `0+025`, tulisan **STA** ditambah otomatis menjadi
-  `STA 0+025` di daftar titik dan semua ekspor; nama bebas seperti
-  `Titik A` tetap apa adanya), tanggal ukur, dan dimensi penampang meter koma desimal: a1, a2
+  dilanjutkan kapan pun. Tiap titik berisi STA titik dua kotak angka
+  depan + belakang dengan tanda `+` default di tengah (form dibuka
+  `0 + 000`, tanpa nama bebas; kotak boleh kosong atau `0`/`00`/`000`
+  yang semuanya dianggap nol, belakang `50` tersimpan `STA 0+050` dan
+  `69,8` menjadi `STA 0+069,8`; penjelasan cara isi tertutup secara
+  default dan diklik baru muncul ke bawah), tanggal ukur yang dipilih
+  lewat klik kalender tahun/bulan/tanggal (titik baru default tanggal
+  sekarang dari HP, edit titik lama tetap tanggal tersimpan), dan dimensi penampang meter koma desimal: a1, a2
   (lebar atas pasangan kiri/kanan), b1, b2 (lebar bawah pasangan
   kiri/kanan), H, t, serta B1 (lebar bukaan atas saluran) dan B2
   (lebar dasar saluran) yang opsional. B1/B2 hanya dimensi tercatat:

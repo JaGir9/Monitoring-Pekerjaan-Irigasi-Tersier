@@ -1587,6 +1587,37 @@ public class LogicTest {
         balingbing29.points.add(buatTitik(balingbing29, "0+125", .300,.300,.400,.400,.500,.200));
         Volume.Result r29 = Volume.compute(balingbing29);
         String detail29 = String.join("\n", Volume.detailedLines(balingbing29, r29));
+        // v3.0 STA dua kotak depan+belakang, plus default, tanpa nama bebas.
+        check("v3.0 STA kosong 0 00 000 semuanya nol",
+                Volume.composeSta("", "").equals("0+000")
+                        && Volume.composeSta("0", "0").equals("0+000")
+                        && Volume.composeSta("00", "00").equals("0+000")
+                        && Volume.composeSta("0", "000").equals("0+000")
+                        && Volume.composeSta("", "50").equals("0+050")
+                        && Volume.composeSta("1", "").equals("1+000"));
+        check("v3.0 STA belakang 50 dan 69,8 ternormalisasi",
+                Volume.composeSta("0", "50").equals("0+050")
+                        && Volume.composeSta("0", "5").equals("0+005")
+                        && Volume.composeSta("0", "69,8").equals("0+069,8")
+                        && Volume.composeSta("1", "250,5").equals("1+250,5")
+                        && Volume.composeSta("0", "1250").equals("1+250"));
+        check("v3.0 STA tersimpan dipecah dua kotak form",
+                java.util.Arrays.equals(Volume.staParts("0+050"),
+                        new String[]{"0", "050"})
+                        && java.util.Arrays.equals(Volume.staParts("STA 1+250,5"),
+                                new String[]{"1", "250,5"})
+                        && java.util.Arrays.equals(Volume.staParts("50"),
+                                new String[]{"0", "050"})
+                        && java.util.Arrays.equals(Volume.staParts("Titik A"),
+                                new String[]{"0", "000"})
+                        && Volume.displayPointName("0+50", 0).equals("STA 0+050"));
+        boolean staDepanInvalid = false, staBelakangInvalid = false;
+        try { Volume.composeSta("A", "050"); }
+        catch (IllegalArgumentException e) { staDepanInvalid = true; }
+        try { Volume.composeSta("0", "50A"); }
+        catch (IllegalArgumentException e) { staBelakangInvalid = true; }
+        check("v3.0 STA kotak bukan angka ditolak",
+                staDepanInvalid && staBelakangInvalid);
         check("v2.9 detail pasangan numerik persis contoh Balingbing",
                 detail29.contains("1. PASANGAN BATU 1:4")
                         && detail29.contains("(0,300 + 0,400) / 2 x (0,500 + 0,200) x 150,0 m = 36,750 m³")

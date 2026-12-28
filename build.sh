@@ -8,8 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION_CODE=20
-VERSION_NAME=2.9
+VERSION_CODE=21
+VERSION_NAME=3.0
 
 export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/.tools/jdk}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/workspace/.tools/android-sdk}"

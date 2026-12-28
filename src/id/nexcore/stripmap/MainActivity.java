@@ -1156,24 +1156,80 @@ public class MainActivity extends Activity {
     /** Form titik ukur: dialog tidak tertutup bila validasi gagal. */
     private void showPointDialog(Model.MeasurePoint existing) {
         LinearLayout box = formBox();
-        EditText name = input("0+025",
-                existing != null ? Volume.editPointName(existing.name) : "", false);
+        // v3.0: STA dua kotak angka depan + belakang, tanda + default
+        // di tengah, tanpa nama bebas. Kosong/0/00/000 semuanya nol.
+        String[] staParts = existing != null
+                ? Volume.staParts(existing.name) : new String[]{"0", "000"};
+        EditText staFront = input("0", staParts[0], false);
+        staFront.setInputType(InputType.TYPE_CLASS_NUMBER);
+        staFront.setGravity(Gravity.CENTER);
+        staFront.setTextSize(20);
+        staFront.setSelectAllOnFocus(true);
+        EditText staBack = input("000", staParts[1], false);
+        staBack.setInputType(InputType.TYPE_CLASS_NUMBER
+                | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        staBack.setGravity(Gravity.CENTER);
+        staBack.setTextSize(20);
+        staBack.setSelectAllOnFocus(true);
+        TextView staResult = tv("", 15, true, 0xFF1B5E20);
+        Runnable updateStaResult = () -> {
+            try {
+                staResult.setText("Hasil tersimpan: STA " + Volume.composeSta(
+                        staFront.getText().toString(), staBack.getText().toString()));
+                staResult.setTextColor(0xFF1B5E20);
+            } catch (IllegalArgumentException e) {
+                staResult.setText("Hasil tersimpan: periksa angka STA");
+                staResult.setTextColor(0xFFB71C1C);
+            }
+        };
+        TextWatcher staWatcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(Editable s) { updateStaResult.run(); }
+        };
+        staFront.addTextChangedListener(staWatcher);
+        staBack.addTextChangedListener(staWatcher);
+        updateStaResult.run();
+        // Penjelasan cara isi tertutup secara default; diklik baru
+        // muncul ke bawah, diklik lagi tertutup.
+        TextView staHelp = tv("• Angka depan dan belakang boleh kosong, "
+                + "0, 00, atau 000 — hasilnya sama.\n"
+                + "• Belakang 50 tersimpan STA 0+050.\n"
+                + "• Belakang 69,8 tersimpan STA 0+069,8.\n"
+                + "• Tanda + sudah default di tengah.",
+                12, false, 0xFF546E5A);
+        staHelp.setVisibility(View.GONE);
+        Button staHelpToggle = btn("Cara isi / penjelasan \u25BC", v -> {
+            boolean open = staHelp.getVisibility() != View.VISIBLE;
+            staHelp.setVisibility(open ? View.VISIBLE : View.GONE);
+            ((Button) v).setText(open
+                    ? "Cara isi / penjelasan \u25B2" : "Cara isi / penjelasan \u25BC");
+        });
+        staHelpToggle.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        // Tanggal: titik baru default tanggal sekarang dari HP; klik
+        // tanggalnya untuk memilih tahun/bulan/tanggal di kalender.
+        // Edit titik lama tetap tanggal tersimpan.
         String todayIso = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US)
                 .format(new java.util.Date());
-        EditText dateInput = input("Tanggal ukur, mis. 26-12-2026",
-                existing != null ? Logic.formatDateId(existing.date)
-                        : Logic.formatDateId(todayIso), false);
-        Button pickDate = btn("Pilih Tanggal", v -> {
-            String cur;
-            try { cur = Logic.parseDateId(dateInput.getText().toString()); }
-            catch (Exception e) { cur = todayIso; }
-            if (cur.isEmpty()) cur = todayIso;
+        String initialDate = existing != null && existing.date != null
+                && !existing.date.isEmpty() ? existing.date : todayIso;
+        String[] selectedDateIso = {initialDate};
+        Button dateButton = btn("", v -> {
+            String cur = selectedDateIso[0];
+            if (cur == null || cur.isEmpty()) cur = todayIso;
             String[] pp = cur.split("-");
-            new DatePickerDialog(this, (view, y, m, d) ->
-                    dateInput.setText(String.format(Locale.US, "%02d-%02d-%04d", d, m + 1, y)),
-                    Integer.parseInt(pp[0]), Integer.parseInt(pp[1]) - 1,
+            new DatePickerDialog(this, (view, y, m, d) -> {
+                selectedDateIso[0] = String.format(Locale.US,
+                        "%04d-%02d-%02d", y, m + 1, d);
+                ((Button) v).setText(Logic.formatDateId(selectedDateIso[0])
+                        + "  \u25BC  (klik untuk memilih)");
+            }, Integer.parseInt(pp[0]), Integer.parseInt(pp[1]) - 1,
                     Integer.parseInt(pp[2])).show();
         });
+        dateButton.setText(Logic.formatDateId(selectedDateIso[0])
+                + "  \u25BC  (klik untuk memilih)");
+        dateButton.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        dateButton.setTextSize(16);
         EditText a1 = input("a1 lebar atas pasangan kiri (m), mis. 0,308",
                 existing != null ? Volume.dimText(existing.a1) : "", true);
         EditText a2 = input("a2 lebar atas pasangan kanan (m), mis. 0,313",
@@ -1191,12 +1247,42 @@ public class MainActivity extends Activity {
         EditText capB2 = input("B2 lebar dasar saluran (m, boleh kosong)",
                 existing != null ? Volume.dimText(existing.capB2) : "", true);
 
-        box.addView(tv("STA titik (cukup angka, tulisan STA otomatis; "
-                + "atau nama bebas mis. Titik A)", 13, true, 0xFF37474F));
-        box.addView(name);
+        box.addView(tv("STA titik", 13, true, 0xFF37474F));
+        LinearLayout staRow = new LinearLayout(this);
+        staRow.setOrientation(LinearLayout.HORIZONTAL);
+        staRow.setGravity(Gravity.CENTER_VERTICAL);
+        staFront.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView plus = tv("+", 24, true, 0xFF1B5E20);
+        plus.setGravity(Gravity.CENTER);
+        plus.setPadding(dp(10), 0, dp(10), 0);
+        staBack.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
+        staRow.addView(staFront);
+        staRow.addView(plus);
+        staRow.addView(staBack);
+        box.addView(staRow);
+        LinearLayout staLabels = new LinearLayout(this);
+        staLabels.setOrientation(LinearLayout.HORIZONTAL);
+        TextView frontLabel = tv("angka depan", 11, false, 0xFF546E5A);
+        frontLabel.setGravity(Gravity.CENTER);
+        frontLabel.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView plusLabel = tv("otomatis", 11, true, 0xFF1B5E20);
+        plusLabel.setGravity(Gravity.CENTER);
+        TextView backLabel = tv("angka belakang", 11, false, 0xFF546E5A);
+        backLabel.setGravity(Gravity.CENTER);
+        backLabel.setLayoutParams(new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1.6f));
+        staLabels.addView(frontLabel);
+        staLabels.addView(plusLabel);
+        staLabels.addView(backLabel);
+        box.addView(staLabels);
+        box.addView(staResult);
+        box.addView(staHelpToggle);
+        box.addView(staHelp);
         box.addView(tv("Tanggal ukur", 13, true, 0xFF37474F));
-        box.addView(dateInput);
-        box.addView(pickDate);
+        box.addView(dateButton);
         box.addView(tv("Dimensi penampang (meter, koma desimal). "
                 + "a = lebar atas pasangan (dipakai plester/acian), "
                 + "b = lebar bawah pasangan, 1 = kiri, 2 = kanan.", 12, false, 0xFF546E5A));
@@ -1220,7 +1306,10 @@ public class MainActivity extends Activity {
                 .setNegativeButton("Batal", null)
                 .setPositiveButton("Simpan", null), () -> {
                     try {
-                        String dateIso = Logic.parseDateId(dateInput.getText().toString());
+                        String staName = Volume.composeSta(
+                                staFront.getText().toString(),
+                                staBack.getText().toString());
+                        String dateIso = selectedDateIso[0];
                         double va1 = Volume.parseDimension(a1.getText().toString(), "a1", false);
                         double va2 = Volume.parseDimension(a2.getText().toString(), "a2", false);
                         double vb1 = Volume.parseDimension(b1.getText().toString(), "b1", false);
@@ -1232,7 +1321,7 @@ public class MainActivity extends Activity {
                         Model.MeasurePoint pt = existing != null
                                 ? existing : new Model.MeasurePoint();
                         if (existing == null) pt.id = project.newId();
-                        pt.name = name.getText().toString().trim();
+                        pt.name = staName;
                         pt.stage = Volume.STAGE_PASANGAN; // default tersembunyi, tidak ditampilkan
                         pt.date = dateIso;
                         pt.a1 = va1; pt.a2 = va2; pt.b1 = vb1; pt.b2 = vb2;

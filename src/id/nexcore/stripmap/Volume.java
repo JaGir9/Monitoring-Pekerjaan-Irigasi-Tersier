@@ -333,15 +333,53 @@ public final class Volume {
 
     /**
      * Nama titik untuk ditampilkan: isian angka STA "0+000" otomatis
-     * menjadi "STA 0+000"; sudah ada "STA" tidak dobel; nama bebas
-     * apa adanya; kosong -> "Titik N".
+     * menjadi "STA 0+000" ternormalisasi; sudah ada "STA" tidak dobel;
+     * nama lama apa adanya; kosong -> "Titik N".
      */
     public static String displayPointName(String name, int index) {
         String s = name == null ? "" : name.trim();
         if (s.isEmpty()) return "Titik " + (index + 1);
         java.util.regex.Matcher m = STA_PATTERN.matcher(s);
-        if (m.matches()) return "STA " + m.group(1);
+        if (m.matches()) {
+            String[] parts = staParts(s);
+            return "STA " + composeSta(parts[0], parts[1]);
+        }
         return s;
+    }
+
+    /**
+     * Gabung kotak angka depan + belakang form titik ukur. Tanda +
+     * default di tengah; kosong/0/00/000 semuanya nol; belakang 50
+     * menjadi 050 dan 69,8 menjadi 069,8. Belakang >= 1000 naik ke
+     * angka depan (0 + 1250 -> 1+250).
+     */
+    public static String composeSta(String front, String back) {
+        String f = front == null ? "" : front.trim().replace(" ", "");
+        String b = back == null ? "" : back.trim().replace(" ", "");
+        if (!f.isEmpty() && !f.matches("\\d+"))
+            throw new IllegalArgumentException(
+                    "Angka depan STA hanya boleh angka, mis. 0 atau 1");
+        if (!b.isEmpty() && !b.matches("\\d+([.,]\\d+)?"))
+            throw new IllegalArgumentException(
+                    "Angka belakang STA hanya boleh angka, mis. 050 atau 69,8");
+        double total = (f.isEmpty() ? 0 : Long.parseLong(f)) * 1000.0
+                + (b.isEmpty() ? 0 : Double.parseDouble(b.replace(',', '.')));
+        if (Double.isNaN(total) || Double.isInfinite(total) || total > 1_000_000)
+            throw new IllegalArgumentException("STA titik terlalu besar");
+        return Logic.formatSta(total);
+    }
+
+    /** Pecah STA tersimpan untuk dua kotak form; nama lama -> 0 + 000. */
+    public static String[] staParts(String name) {
+        String s = name == null ? "" : name.trim();
+        java.util.regex.Matcher m = STA_PATTERN.matcher(s);
+        if (m.matches()) {
+            String[] raw = m.group(1).split("\\+", 2);
+            return composeSta(raw[0], raw[1]).split("\\+", 2);
+        }
+        if (s.matches("\\d+([.,]\\d+)?"))
+            return composeSta("", s).split("\\+", 2);
+        return new String[]{"0", "000"};
     }
 
     /** Isian form saat edit: awalan STA dilepas agar tidak dobel. */
