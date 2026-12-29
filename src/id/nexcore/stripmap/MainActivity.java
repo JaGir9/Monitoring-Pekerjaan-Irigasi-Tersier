@@ -1400,6 +1400,20 @@ public class MainActivity extends Activity {
                 avg.addView(line);
             }
             box.addView(avg);
+            // Sket rata-rata hasil akhir, sama seperti ekspor.
+            box.addView(tv("Sket rata-rata dari " + r.pointCount
+                    + " titik ukur", 13, true, 0xFF37474F));
+            DimensionSketchView avgSketch = new DimensionSketchView(this,
+                    typeColor(3, "Plesteran", Model.COLOR_PLESTERAN),
+                    typeColor(4, "Acian", Model.COLOR_ACIAN));
+            String[] avgValues = Volume.averageSketchValues(r);
+            avgSketch.setValues(avgValues[0], avgValues[1], avgValues[2],
+                    avgValues[3], avgValues[4], avgValues[5],
+                    avgValues[6], avgValues[7]);
+            avgSketch.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+            box.addView(avgSketch);
             // Tabel hasil Kiri | Kanan | Total.
             java.util.List<String[]> rows = Volume.tableRows(project, r);
             for (int i = 0; i < rows.size(); i++)
@@ -1621,7 +1635,32 @@ public class MainActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.WRAP_CONTENT));
         box.addView(dimensionSketch);
-        box.addView(tv("Garis plesteran dan acian mengikuti warna jenisnya "
+        Runnable updateSketch = () -> dimensionSketch.setValues(
+                Volume.sketchValueText(a1.getText().toString()),
+                Volume.sketchValueText(a2.getText().toString()),
+                Volume.sketchValueText(b1.getText().toString()),
+                Volume.sketchValueText(b2.getText().toString()),
+                Volume.sketchValueText(h.getText().toString()),
+                Volume.sketchValueText(t.getText().toString()),
+                Volume.sketchValueText(capB1.getText().toString()),
+                Volume.sketchValueText(capB2.getText().toString()));
+        TextWatcher sketchWatcher = new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence cs, int a,
+                    int b, int c) {}
+            @Override public void onTextChanged(CharSequence cs, int a,
+                    int b, int c) {}
+            @Override public void afterTextChanged(Editable e) {
+                updateSketch.run();
+            }
+        };
+        for (EditText field : new EditText[]{a1, a2, b1, b2, h, t,
+                capB1, capB2})
+            field.addTextChangedListener(sketchWatcher);
+        updateSketch.run();
+        box.addView(tv("Angka pada sket terisi otomatis mengikuti isian "
+                + "di bawah, mis. b1 diisi 0,527 label b1 langsung "
+                + "menampilkan 0,527. Garis plesteran dan acian mengikuti "
+                + "warna jenisnya "
                 + "di strip map: menyambung dari atas a1/a2 ke dinding "
                 + "dalam H sampai dasar saluran.", 12, false, 0xFF546E5A));
         box.addView(tv("a1 — lebar atas pasangan kiri", 13, true, 0xFF37474F)); box.addView(a1);

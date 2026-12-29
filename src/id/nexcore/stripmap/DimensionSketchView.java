@@ -24,6 +24,8 @@ public class DimensionSketchView extends View {
     private final int acianColor;
     private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint text = new Paint(Paint.ANTI_ALIAS_FLAG);
+    // Nilai tampil di label: a1,a2,b1,b2,H,t,B1,B2 (boleh kosong).
+    private final String[] values = new String[8];
 
     public DimensionSketchView(Context context, int plesterColor, int acianColor) {
         super(context);
@@ -34,6 +36,14 @@ public class DimensionSketchView extends View {
                 + "B1 bukaan atas, b1 dan b2 lebar bawah, B2 dasar saluran, "
                 + "H tinggi dinding, t tinggi pondasi. Garis plesteran dan acian "
                 + "menyambung dari atas ke dinding dalam.");
+    }
+
+    /** Isi label sket mengikuti input form / rata-rata hasil akhir. */
+    public void setValues(String a1, String a2, String b1, String b2,
+                          String h, String t, String capB1, String capB2) {
+        values[0] = a1; values[1] = a2; values[2] = b1; values[3] = b2;
+        values[4] = h; values[5] = t; values[6] = capB1; values[7] = capB2;
+        invalidate();
     }
 
     private float density() { return getResources().getDisplayMetrics().density; }
@@ -140,25 +150,25 @@ public class DimensionSketchView extends View {
         dimensionH(canvas, lxOuter, lxInnerTop, yDimTop, yTop);
         dimensionH(canvas, lxInnerTop, rxInnerTop, yDimTop, yTop);
         dimensionH(canvas, rxInnerTop, rxOuter, yDimTop, yTop);
-        label(canvas, (lxOuter + lxInnerTop) / 2f, h * 0.075f, "a1");
-        label(canvas, (lxInnerTop + rxInnerTop) / 2f, h * 0.075f, "B1");
-        label(canvas, (rxInnerTop + rxOuter) / 2f, h * 0.075f, "a2");
+        label(canvas, (lxOuter + lxInnerTop) / 2f, h * 0.065f, "a1", values[0]);
+        label(canvas, (lxInnerTop + rxInnerTop) / 2f, h * 0.065f, "B1", values[6]);
+        label(canvas, (rxInnerTop + rxOuter) / 2f, h * 0.065f, "a2", values[1]);
 
         // Dimensi bawah: b1 | B2 | b2.
-        float yDimBottom = h * 0.905f;
+        float yDimBottom = h * 0.885f;
         dimensionH(canvas, lxOuter, lxInnerBottom, yDimBottom, yBottom);
         dimensionH(canvas, lxInnerBottom, rxInnerBottom, yDimBottom, yBottom);
         dimensionH(canvas, rxInnerBottom, rxOuter, yDimBottom, yBottom);
-        label(canvas, (lxOuter + lxInnerBottom) / 2f, h * 0.965f, "b1");
-        label(canvas, (lxInnerBottom + rxInnerBottom) / 2f, h * 0.965f, "B2");
-        label(canvas, (rxInnerBottom + rxOuter) / 2f, h * 0.965f, "b2");
+        label(canvas, (lxOuter + lxInnerBottom) / 2f, h * 0.945f, "b1", values[2]);
+        label(canvas, (lxInnerBottom + rxInnerBottom) / 2f, h * 0.945f, "B2", values[7]);
+        label(canvas, (rxInnerBottom + rxOuter) / 2f, h * 0.945f, "b2", values[3]);
 
         // Dimensi tegak kanan: H lalu t.
         float xDim = w * 0.885f;
         dimensionV(canvas, xDim, yTop, yFoundation, rxOuter);
         dimensionV(canvas, xDim, yFoundation, yBottom, rxOuter);
-        label(canvas, w * 0.805f, (yTop + yFoundation) / 2f, "H");
-        label(canvas, w * 0.805f, (yFoundation + yBottom) / 2f, "t");
+        label(canvas, w * 0.79f, (yTop + yFoundation) / 2f, "H", values[4]);
+        label(canvas, w * 0.79f, (yFoundation + yBottom) / 2f, "t", values[5]);
 
     }
 
@@ -245,15 +255,21 @@ public class DimensionSketchView extends View {
         canvas.drawPath(p, paint);
     }
 
-    private void label(Canvas canvas, float cx, float cy, String value) {
+    private void label(Canvas canvas, float cx, float cy, String key,
+                       String value) {
+        String shown = value == null ? "" : value.trim();
+        boolean hasValue = !shown.isEmpty();
         text.setTypeface(Typeface.DEFAULT_BOLD);
-        text.setTextSize(dp(14) * fontScale());
         text.setTextAlign(Paint.Align.CENTER);
-        float tw = text.measureText(value);
-        float padX = dp(7);
-        float padY = dp(4);
-        RectF box = new RectF(cx - tw / 2f - padX, cy - dp(11) * fontScale(),
-                cx + tw / 2f + padX, cy + dp(11) * fontScale());
+        text.setTextSize(dp(13) * fontScale());
+        float tw = text.measureText(key);
+        if (hasValue) {
+            text.setTextSize(dp(12) * fontScale());
+            tw = Math.max(tw, text.measureText(shown));
+        }
+        float halfH = dp(hasValue ? 20 : 11) * fontScale();
+        RectF box = new RectF(cx - tw / 2f - dp(6), cy - halfH,
+                cx + tw / 2f + dp(6), cy + halfH);
         paint.setStyle(Paint.Style.FILL);
         paint.setColor(Color.WHITE);
         canvas.drawRoundRect(box, dp(5), dp(5), paint);
@@ -262,8 +278,16 @@ public class DimensionSketchView extends View {
         paint.setColor(0xFF37474F);
         canvas.drawRoundRect(box, dp(5), dp(5), paint);
         text.setColor(0xFF263238);
-        Paint.FontMetrics fm = text.getFontMetrics();
-        canvas.drawText(value, cx, cy - (fm.ascent + fm.descent) / 2f, text);
+        if (!hasValue) {
+            text.setTextSize(dp(14) * fontScale());
+            Paint.FontMetrics fm = text.getFontMetrics();
+            canvas.drawText(key, cx, cy - (fm.ascent + fm.descent) / 2f, text);
+        } else {
+            text.setTextSize(dp(12) * fontScale());
+            canvas.drawText(key, cx, cy - dp(2) * fontScale(), text);
+            text.setColor(0xFF1B5E20);
+            canvas.drawText(shown, cx, cy + dp(13) * fontScale(), text);
+        }
         text.setTypeface(Typeface.DEFAULT);
     }
 

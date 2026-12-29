@@ -79,6 +79,9 @@ sudah tersimpan.
   lewat klik kalender tahun/bulan/tanggal (titik baru default tanggal
   sekarang dari HP, edit titik lama tetap tanggal tersimpan), sket
   tipikal penampang sebagai patokan posisi dimensi di form titik ukur
+  dengan angka label terisi otomatis mengikuti isian (mis. b1 0,527
+  langsung tampil pada label b1), dan sket yang sama tampil di halaman
+  Volume Terpasang terisi rata-rata hasil akhir semua titik
   (garis plesteran/acian menyambung dari atas a1/a2 ke dinding dalam H,
   warnanya mengikuti warna jenis Plesteran/Acian pada pekerjaan aktif;
   default biru `#1E88E5` dan hijau `#43A047`), dan dimensi penampang

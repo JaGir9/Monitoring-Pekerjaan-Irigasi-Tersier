@@ -1810,6 +1810,21 @@ public class LogicTest {
                         && xlsx35.contains("TOTAL POKTAN")
                         && xlsx35.contains("SUM(B"));
 
+        check("v3.6 label sket b1 input 0.527 tampil 0,527",
+                "0,527".equals(Volume.sketchValueText("0.527")));
+        check("v3.6 label sket kosong tetap kosong",
+                Volume.sketchValueText("").isEmpty());
+        Volume.Result avgSketch = new Volume.Result();
+        avgSketch.avgA1 = 0.312; avgSketch.avgA2 = 0.303;
+        avgSketch.avgB1 = 0.413; avgSketch.avgB2 = 0.389;
+        avgSketch.avgH = 0.500; avgSketch.avgT = 0.129;
+        avgSketch.avgCapB1 = 0.655; avgSketch.avgCapB2 = 0.481;
+        String[] sketchVals = Volume.averageSketchValues(avgSketch);
+        check("v3.6 sket rata-rata hasil akhir terisi a1 b1 H B1",
+                "0,312".equals(sketchVals[0]) && "0,413".equals(sketchVals[2])
+                        && "0,500".equals(sketchVals[4])
+                        && "0,655".equals(sketchVals[6]));
+
         System.out.println("Tes logika: " + passed + " lulus, " + failed + " gagal");
         if (failed > 0) System.exit(1);
     }

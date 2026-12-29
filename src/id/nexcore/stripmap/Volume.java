@@ -436,6 +436,26 @@ public final class Volume {
         return new String[][]{labels, values};
     }
 
+    /** Teks nilai label sket dari input mentah; kosong tetap kosong. */
+    public static String sketchValueText(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return "";
+        try {
+            Double v = parseDimension(raw, "dimensi", true);
+            return v == null ? "" : fmtDim(v);
+        } catch (IllegalArgumentException e) {
+            return raw.trim();
+        }
+    }
+
+    /** Nilai label sket rata-rata hasil akhir: a1,a2,b1,b2,H,t,B1,B2. */
+    public static String[] averageSketchValues(Result r) {
+        return new String[]{fmtDim(r.avgA1), fmtDim(r.avgA2),
+                fmtDim(r.avgB1), fmtDim(r.avgB2), fmtDim(r.avgH),
+                fmtDim(r.avgT),
+                r.avgCapB1 == null ? "-" : fmtDim(r.avgCapB1),
+                r.avgCapB2 == null ? "-" : fmtDim(r.avgCapB2)};
+    }
+
     public static String averageLine(Result r) {
         String[][] c = averageCells(r);
         StringBuilder sb = new StringBuilder("Rata-rata dari ")
