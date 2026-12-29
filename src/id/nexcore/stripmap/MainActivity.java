@@ -7,6 +7,7 @@ import android.content.Intent;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
@@ -16,6 +17,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.pdf.PdfDocument;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Base64;
 import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
@@ -32,6 +34,7 @@ import android.widget.CheckBox;
 import android.widget.FrameLayout;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.RadioButton;
@@ -42,6 +45,8 @@ import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
@@ -506,6 +511,41 @@ public class MainActivity extends Activity {
 
         content.addView(tv("Data tersimpan lokal di HP ini. Tidak memakai GPS, sensor, kamera, atau internet.",
                 12, false, 0xFF78909C));
+        content.addView(poweredByFooter());
+    }
+
+    /** Logo kecil di paling bawah halaman utama: identitas pembuat
+     *  tanpa mengganggu strip map, volume, dan laporan. */
+    private LinearLayout poweredByFooter() {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER);
+        row.setPadding(0, dp(18), 0, dp(8));
+        ImageView logo = new ImageView(this);
+        logo.setContentDescription("Logo JaGir9");
+        Bitmap bitmap = loadJaGir9Logo();
+        if (bitmap != null) logo.setImageBitmap(bitmap);
+        LinearLayout.LayoutParams logoLp = new LinearLayout.LayoutParams(dp(46), dp(46));
+        logoLp.setMargins(0, 0, dp(10), 0);
+        logo.setLayoutParams(logoLp);
+        row.addView(logo);
+        TextView label = tv("Powered by JaGir9", 15, true, 0xFF455A64);
+        label.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(label);
+        return row;
+    }
+
+    private Bitmap loadJaGir9Logo() {
+        try (InputStream in = getResources().openRawResource(R.raw.logo_jagir9);
+             ByteArrayOutputStream out = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int n;
+            while ((n = in.read(buffer)) >= 0) out.write(buffer, 0, n);
+            byte[] png = Base64.decode(out.toString("UTF-8"), Base64.DEFAULT);
+            return BitmapFactory.decodeByteArray(png, 0, png.length);
+        } catch (Exception e) {
+            return null;
+        }
     }
 
     // ---------- Banyak pekerjaan / lokasi ----------

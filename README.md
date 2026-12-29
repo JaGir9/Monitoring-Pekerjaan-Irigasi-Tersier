@@ -1,5 +1,12 @@
 # Monitoring Pekerjaan Irigasi Tersier
 
+<p align="center">
+  <img src="docs/logo-jagir9.svg" alt="Logo JaGir9" width="220">
+</p>
+
+<p align="center"><strong>Powered by JaGir9</strong><br>
+Develop • Innovate • Build</p>
+
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![Platform: Android](https://img.shields.io/badge/Platform-Android%207.0%2B-brightgreen.svg)](#instalasi)
 [![Offline](https://img.shields.io/badge/Offline-tanpa%20internet-blue.svg)](#fitur)
@@ -11,6 +18,8 @@ dengan strip map, rekap progres, dan ekspor laporan.
 Semua data diisi manual oleh pengguna dan tersimpan lokal di HP.
 Aplikasi bekerja **sepenuhnya offline** dan **tidak meminta permission
 apa pun** — tidak ada GPS, kamera, internet, atau akun.
+
+Logo JaGir9 tampil besar di halaman GitHub ini dan kecil di bagian bawah aplikasi dengan tulisan **Powered by JaGir9**, tanpa mengganggu strip map maupun laporan.
 
 Instalasi baru mulai dari **kosong/0**: belum ada nama pekerjaan, lokasi,
 CPCL, maupun segmen. Pengguna mengisi sendiri sesuai pekerjaan di lapangan.

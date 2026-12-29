@@ -8,8 +8,8 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-VERSION_CODE=27
-VERSION_NAME=3.6
+VERSION_CODE=28
+VERSION_NAME=3.7
 
 export JAVA_HOME="${JAVA_HOME:-$HOME/workspace/.tools/jdk}"
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/workspace/.tools/android-sdk}"
@@ -23,7 +23,7 @@ done
 OUT="${1:-$HOME/workspace/your_files/Monitoring-Pekerjaan-Irigasi-Tersier.apk}"
 BUILD=build
 rm -rf "$BUILD"
-mkdir -p "$BUILD/compiled" "$BUILD/classes" "$BUILD/dex" "$BUILD/test-classes" "$(dirname "$OUT")"
+mkdir -p "$BUILD/compiled" "$BUILD/gen" "$BUILD/classes" "$BUILD/dex" "$BUILD/test-classes" "$(dirname "$OUT")"
 
 echo "== tes logika JVM =="
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -d "$BUILD/test-classes" \
@@ -45,10 +45,11 @@ echo "== aapt2 link =="
   --manifest AndroidManifest.xml \
   --min-sdk-version 24 --target-sdk-version 35 \
   --version-code "$VERSION_CODE" --version-name "$VERSION_NAME" \
+  --java "$BUILD/gen" \
   "$BUILD/compiled/resources.zip"
 
 echo "== javac =="
-find src -name '*.java' > "$BUILD/sources.txt"
+find src "$BUILD/gen" -name '*.java' > "$BUILD/sources.txt"
 "$JAVA_HOME/bin/javac" -encoding UTF-8 -source 17 -target 17 \
   -classpath "$ANDROID_JAR" -d "$BUILD/classes" @"$BUILD/sources.txt"
 
