@@ -147,6 +147,32 @@ sudah tersimpan.
     sisa, dan semua ekspor.
   - Belum ada titik ukur: kartu volume menampilkan keterangan sopan
     dan volume 0, tanpa error.
+### Sket dimensi otomatis
+
+![Sket dimensi otomatis pada form titik ukur dan rata-rata Volume Terpasang](docs/sket-dimensi-otomatis.svg)
+
+Sket yang sama dipakai di dua tempat agar posisi dimensi tidak tertukar:
+
+- **Form Tambah/Edit Titik Ukur:** label `a1`, `a2`, `b1`, `b2`, `H`, `t`,
+  `B1`, dan `B2` terisi **langsung saat angka diketik**, sebelum tombol
+  Simpan ditekan. Contoh pada gambar kiri: `b1` diisi `0,527`, label
+  bawah kiri langsung menampilkan `b1 0,527`. Mengosongkan isian juga
+  mengosongkan angka pada labelnya.
+- **Halaman Volume Terpasang:** sket di bawah kotak rata-rata terisi
+  **rata-rata hasil akhir semua titik**, sebelum tabel hasil. Contoh
+  pada gambar kanan memakai rata-rata 10 titik: a1 0,312; a2 0,303;
+  b1 0,413; b2 0,389; H 0,500; t 0,129; B1 0,655; B2 0,481.
+- Arti label: `a1/a2` lebar atas pasangan kiri/kanan, `b1/b2` lebar
+  bawah pasangan kiri/kanan, `H` tinggi dinding saluran, `t` tinggi
+  pondasi, `B1` lebar bukaan atas saluran, dan `B2` lebar dasar saluran.
+- Garis plesteran dan acian menyambung dari permukaan atas `a1/a2`,
+  membelok ke dinding dalam setinggi `H`, sampai dasar saluran. Warna
+  garis mengikuti warna jenis Plesteran/Acian yang sedang dipakai di
+  strip map, bukan terkunci biru/hijau.
+- `B1/B2` hanya dimensi tercatat dan dirata-rata dari titik yang
+  mengisinya; keduanya tidak dipakai hitungan volume, plesteran, acian,
+  maupun material.
+
 - **Ekspor lengkap**, judulnya langsung nama pekerjaan:
   - **Gambar PNG** — pilihan Monitoring (kepala lokasi, strip map,
     legenda warna, penjelasan pengecualian bernomor, ringkasan rekap
