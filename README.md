@@ -204,18 +204,20 @@ Sket yang sama dipakai di dua tempat agar posisi dimensi tidak tertukar:
     detailnya 4 halaman (0+000–0+050, 0+050–0+100, 0+100–0+150,
     0+150–0+200); daftar pengecualian/titik yang sangat banyak lanjut
     ke halaman tersendiri.
-  - **Excel (.xlsx) berumus menyeluruh** — satu lokasi 8 sheet
+  - **Excel (.xlsx) berumus menyeluruh** — satu lokasi 9 sheet
     (Lokasi, Segmen,
-    Pengecualian, Rekap, Volume, Sisa & Celah, Legenda & Warna,
+    Pengecualian, Strip Map, Rekap, Volume, Sisa & Celah, Legenda & Warna,
     Petunjuk); multi-lokasi diawali sheet **Gabungan** berumus, lalu
-    8 sheet per lokasi berawalan A/B/C dan seterusnya. Di semua sheet **sel kuning tinggal isi** menyesuaikan
+    9 sheet per lokasi berawalan A/B/C dan seterusnya. Di semua sheet **sel kuning tinggal isi** menyesuaikan
     lapangan (dengan daftar turun Sisi/Jenis/tinggi plester-acian
     H saja / H + t / Manual) dan **sel hijau rumus hidup jangan
     ditimpa**, lengkap dengan baris kosong berumus siap tambah data:
     Lokasi (CPCL/STA → STA akhir, target, total m lari), Segmen
     (panjang + teks STA + peringatan tumpang tindih + ringkasan),
     Pengecualian (panjang + penanda kena per jenis + ringkasan),
-    Rekap (SUMIFS selesai, SUMPRODUCT pengecualian, target bersih,
+    Strip Map per 5 m (pita Kiri/Kanan tiap jenis berwarna langsung terlihat
+    dan berumus dari Segmen/Pengecualian; merah celah tengah, abu gelap
+    pengecualian, abu terang belum diisi), Rekap (SUMIFS selesai, SUMPRODUCT pengecualian, target bersih,
     sisa, progres per sisi dan total m lari), Volume (titik ukur dengan
     kolom STA otomatis berumus, rata-rata AVERAGE, panjang dari
     Rekap/override, volume pasangan/plester/acian, material dari

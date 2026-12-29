@@ -744,11 +744,11 @@ public class LogicTest {
         } catch (Exception e) {
             check("xlsx terbuat tanpa exception (" + e + ")", false);
         }
-        check("xlsx punya 8 sheet lengkap termasuk Volume",
-                xlsxParts.containsKey("xl/worksheets/sheet8.xml")
+        check("xlsx punya 9 sheet lengkap termasuk Strip Map dan Volume",
+                xlsxParts.containsKey("xl/worksheets/sheet9.xml")
                         && xlsxAll.contains("Volume")
                         && xlsxAll.contains("Lokasi") && xlsxAll.contains("Segmen")
-                        && xlsxAll.contains("Pengecualian") && xlsxAll.contains("Rekap")
+                        && xlsxAll.contains("Pengecualian") && xlsxAll.contains("Strip Map") && xlsxAll.contains("Rekap")
                         && xlsxAll.contains("Sisa &amp; Celah")
                         && xlsxAll.contains("Legenda &amp; Warna")
                         && xlsxAll.contains("Petunjuk"));
@@ -780,6 +780,13 @@ public class LogicTest {
                         && xlsxAll.contains("<dataValidation")
                         && xlsxAll.contains("fitToWidth=\"1\"")
                         && xlsxAll.contains("orientation=\"landscape\""));
+        check("v3.8 xlsx sheet Strip Map per 5 m berwarna langsung + rumus hidup",
+                xlsxAll.contains("Strip Map per 5 m")
+                        && xlsxAll.contains("conditionalFormatting")
+                        && xlsxAll.contains("dxfs")
+                        && xlsxAll.contains("SEARCH(&quot;; Galian Tanah;&quot;")
+                        && xlsxAll.contains("FF8D5A2B")
+                        && xlsxAll.contains("FFE53935"));
         check("xlsx serial tanggal 01-01-2026 benar",
                 close(XlsxExport.excelSerial("2026-01-01"), 46023));
         // Rekap visual PDF: blok kartu + pagination tidak meluber

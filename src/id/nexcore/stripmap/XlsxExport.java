@@ -14,7 +14,7 @@ import java.util.zip.ZipOutputStream;
 /**
  * Ekspor Excel .xlsx sungguhan (zip + XML, tanpa library eksternal).
  * Detail dan komplit agar bisa diedit manual dan dilanjutkan di Excel
- * bila HP mati: sheet Lokasi / Segmen / Pengecualian / Rekap / Volume /
+ * bila HP mati: sheet Lokasi / Segmen / Pengecualian / Strip Map / Rekap / Volume /
  * Sisa &amp; Celah / Legenda &amp; Warna / Petunjuk, dengan rumus hidup
  * (panjang dari STA, SUMIFS selesai, SUMPRODUCT pengecualian per jenis,
  * target bersih, sisa, persen). Sel kuning pucat = isian manual,
@@ -31,7 +31,7 @@ public final class XlsxExport {
     private XlsxExport() {}
 
     public static final String[] SHEET_NAMES = {
-            "Lokasi", "Segmen", "Pengecualian", "Rekap", "Volume",
+            "Lokasi", "Segmen", "Pengecualian", "Strip Map", "Rekap", "Volume",
             "Sisa & Celah", "Legenda & Warna", "Petunjuk"};
 
     private static final int SEG_HEADER_ROW = 3;
@@ -82,10 +82,12 @@ public final class XlsxExport {
         final List<String> merges = new ArrayList<>();
         double[] colWidths = new double[0];
         int freezeRow = 0;          // baris pertama yang dibekukan di atasnya
+        int freezeCol = 0;          // kolom pertama yang dibekukan di kirinya
         String autoFilter = null;
         int printTitleRows = 0;     // ulangi baris 1..n saat cetak
         final List<String[]> validations = new ArrayList<>(); // range, formula1
         final List<String> dataBars = new ArrayList<>();      // range persen
+        final List<String[]> conditionalFills = new ArrayList<>(); // range, nilai, argb
         Sheet(String name) { this.name = name; }
         void put(int row, int col, Cell cell) {
             rows.computeIfAbsent(row, k -> new LinkedHashMap<>()).put(col, cell);
@@ -105,6 +107,8 @@ public final class XlsxExport {
         final Map<String, Integer> fillIds = new LinkedHashMap<>();
         final Map<String, Integer> numFmtIds = new LinkedHashMap<>();
         final Map<String, Integer> xfIds = new LinkedHashMap<>();
+        final List<String> dxfs = new ArrayList<>();
+        final Map<String, Integer> dxfIds = new LinkedHashMap<>();
         int nextNumFmt = 164;
 
         Styles() {
@@ -179,6 +183,34 @@ public final class XlsxExport {
             int nid = xfs.size() - 1;
             xfIds.put(key, nid);
             return nid;
+        }
+        int dxf(String argb) {
+            Integer id = dxfIds.get(argb);
+            if (id != null) return id;
+            dxfs.add("<dxf><font><sz val=\"1\"/><color rgb=\"" + argb
+                    + "\"/></font><fill><patternFill><bgColor rgb=\"" + argb
+                    + "\"/></patternFill></fill></dxf>");
+            int nid = dxfs.size() - 1;
+            dxfIds.put(argb, nid);
+            return nid;
+        }
+        int stripHeader() {
+            String key = "stripHeader";
+            Integer id = xfIds.get(key);
+            if (id != null) return id;
+            int fontId = font(true, 7, "FFFFFFFF");
+            int fillId = fill("FF37474F");
+            xfs.add("<xf numFmtId=\"0\" fontId=\"" + fontId + "\" fillId=\"" + fillId
+                    + "\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" "
+                    + "applyBorder=\"1\" applyAlignment=\"1\"><alignment horizontal=\"center\" "
+                    + "vertical=\"center\" textRotation=\"90\"/></xf>");
+            int nid = xfs.size() - 1;
+            xfIds.put(key, nid);
+            return nid;
+        }
+        int stripCell(int argb) {
+            String hex = String.format(Locale.US, "FF%06X", argb & 0xFFFFFF);
+            return xf(font(false, 1, hex), fill(hex), ";;;", "center", true, false);
         }
         // Gaya siap pakai
         int title()    { return xf(font(true, 15, "FFFFFFFF"), fill("FF1B5E20"), null, "left", false, true); }
@@ -264,6 +296,11 @@ public final class XlsxExport {
             sb.append("</cellXfs>");
             sb.append("<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" "
                     + "builtinId=\"0\"/></cellStyles>");
+            if (!dxfs.isEmpty()) {
+                sb.append("<dxfs count=\"").append(dxfs.size()).append("\">");
+                for (String d : dxfs) sb.append(d);
+                sb.append("</dxfs>");
+            }
             sb.append("</styleSheet>");
             return sb.toString();
         }
@@ -341,6 +378,7 @@ public final class XlsxExport {
         sheets.add(sheetLokasi(p, title, cumulative, st));
         sheets.add(sheetSegmen(p, st));
         sheets.add(sheetPengecualian(p, st));
+        sheets.add(sheetStripMap(p, title, st));
         sheets.add(sheetRekap(p, title, st));
         sheets.add(sheetVolume(p, title, st));
         sheets.add(sheetSisa(p, st));
@@ -583,13 +621,22 @@ public final class XlsxExport {
                 .append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">")
                 .append("<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>")
                 .append("<sheetViews><sheetView workbookViewId=\"0\" showGridLines=\"0\">");
-        if (s.freezeRow > 1)
-            sb.append("<pane ySplit=\"").append(s.freezeRow - 1)
-                    .append("\" topLeftCell=\"A").append(s.freezeRow)
-                    .append("\" activePane=\"bottomLeft\" state=\"frozen\"/>")
-                    .append("<selection pane=\"bottomLeft\" activeCell=\"A")
-                    .append(s.freezeRow).append("\" sqref=\"A").append(s.freezeRow)
-                    .append("\"/>");
+        if (s.freezeRow > 1 || s.freezeCol > 1) {
+            int ySplit = Math.max(0, s.freezeRow - 1);
+            int xSplit = Math.max(0, s.freezeCol - 1);
+            String topLeft = colName(Math.max(1, s.freezeCol)) + Math.max(1, s.freezeRow);
+            String pane = xSplit > 0 && ySplit > 0 ? "bottomRight"
+                    : xSplit > 0 ? "topRight" : "bottomLeft";
+            sb.append("<pane");
+            if (xSplit > 0) sb.append(" xSplit=\"").append(xSplit).append("\"");
+            if (ySplit > 0) sb.append(" ySplit=\"").append(ySplit).append("\"");
+            sb.append(" topLeftCell=\"").append(topLeft)
+                    .append("\" activePane=\"").append(pane)
+                    .append("\" state=\"frozen\"/>")
+                    .append("<selection pane=\"").append(pane)
+                    .append("\" activeCell=\"").append(topLeft)
+                    .append("\" sqref=\"").append(topLeft).append("\"/>");
+        }
         sb.append("</sheetView></sheetViews>");
         sb.append("<sheetFormatPr defaultRowHeight=\"15\"/>");
         if (s.colWidths.length > 0) {
@@ -655,6 +702,14 @@ public final class XlsxExport {
                     .append("<cfRule type=\"dataBar\" priority=\"1\"><dataBar>")
                     .append("<cfvo type=\"num\" val=\"0\"/><cfvo type=\"num\" val=\"1\"/>")
                     .append("<color rgb=\"FF43A047\"/></dataBar></cfRule>")
+                    .append("</conditionalFormatting>");
+        }
+        int cfPriority = 10;
+        for (String[] cf : s.conditionalFills) {
+            sb.append("<conditionalFormatting sqref=\"").append(cf[0]).append("\">")
+                    .append("<cfRule type=\"cellIs\" operator=\"equal\" priority=\"")
+                    .append(cfPriority++).append("\" dxfId=\"").append(cf[2])
+                    .append("\"><formula>").append(cf[1]).append("</formula></cfRule>")
                     .append("</conditionalFormatting>");
         }
         sb.append("<pageSetup paperSize=\"9\" orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"0\"/>")
@@ -958,6 +1013,157 @@ public final class XlsxExport {
         List<String> names = new ArrayList<>();
         for (Model.WorkType t : p.types) if (e.typeIds.contains(t.id)) names.add(t.name);
         return names.isEmpty() ? "Semua jenis pekerjaan" : String.join("; ", names);
+    }
+
+    // ---------- Sheet Strip Map per 5 m ----------
+    private static int stripMapStatus(Model.Project p, String side,
+                                      Model.WorkType type, double start, double end) {
+        for (Model.Exclusion e : p.exclusions)
+            if (e.appliesTo(type.id) && Logic.expandSides(e.side).contains(side)
+                    && e.start < end && e.end > start) return 3;
+        boolean before = false, after = false;
+        for (Model.Segment seg : p.segments) {
+            if (seg.typeId != type.id || !Logic.expandSides(seg.side).contains(side)) continue;
+            if (seg.start < end && seg.end > start) return 1;
+            if (seg.end <= start) before = true;
+            if (seg.start >= end) after = true;
+        }
+        for (Model.MarkedGap g : p.markedGaps)
+            if (g.typeId == type.id && side.equals(g.side)
+                    && g.start < end && g.end > start) return 2;
+        return before && after ? 2 : 0;
+    }
+
+    private static String stripMapFormula(String sideLabel, String typeName,
+                                          double start, double end) {
+        String seg = sheetRef("Segmen"), exc = sheetRef("Pengecualian");
+        int segLast = SEG_FIRST_ROW + 60;
+        int excLast = EXC_FIRST_ROW + 40;
+        String type = "\"" + typeName.replace("\"", "\"\"") + "\"";
+        String side = "\"" + sideLabel + "\"";
+        String safeType = typeName.replace("\"", "\"\"");
+        String excCount = "SUMPRODUCT(((" + exc + "!$C$" + EXC_FIRST_ROW + ":$C$" + excLast
+                + "=" + side + ")+(" + exc + "!$C$" + EXC_FIRST_ROW + ":$C$" + excLast
+                + "=\"Keduanya\")>0)*(((" + exc + "!$D$" + EXC_FIRST_ROW + ":$D$" + excLast
+                + "=\"Semua jenis pekerjaan\")+ISNUMBER(SEARCH(\"; " + safeType
+                + ";\",\"; \"&" + exc + "!$D$" + EXC_FIRST_ROW + ":$D$" + excLast + "&\";\"))>0)*("
+                + exc + "!$E$" + EXC_FIRST_ROW + ":$E$" + excLast + "<" + num(end) + ")*("
+                + exc + "!$F$" + EXC_FIRST_ROW + ":$F$" + excLast + ">" + num(start) + "))";
+        String sideMatch = "((" + seg + "!$B$" + SEG_FIRST_ROW + ":$B$" + segLast + "=" + side
+                + ")+(" + seg + "!$B$" + SEG_FIRST_ROW + ":$B$" + segLast + "=\"Keduanya\")>0)";
+        String typeMatch = "(" + seg + "!$C$" + SEG_FIRST_ROW + ":$C$" + segLast + "=" + type + ")";
+        String done = "SUMPRODUCT(" + sideMatch + "*" + typeMatch + "*("
+                + seg + "!$D$" + SEG_FIRST_ROW + ":$D$" + segLast + "<" + num(end) + ")*("
+                + seg + "!$E$" + SEG_FIRST_ROW + ":$E$" + segLast + ">" + num(start) + "))";
+        String before = "SUMPRODUCT(" + sideMatch + "*" + typeMatch + "*("
+                + seg + "!$E$" + SEG_FIRST_ROW + ":$E$" + segLast + "<=" + num(start) + "))";
+        String after = "SUMPRODUCT(" + sideMatch + "*" + typeMatch + "*("
+                + seg + "!$D$" + SEG_FIRST_ROW + ":$D$" + segLast + ">=" + num(end) + "))";
+        return "IF(" + excCount + ">0,3,IF(" + done + ">0,1,IF(AND("
+                + before + ">0," + after + ">0),2,0)))";
+    }
+
+    private static Sheet sheetStripMap(Model.Project p, String label, Styles st) {
+        Sheet s = new Sheet(sheetName("Strip Map"));
+        double cpcl = Math.max(0, p.effectiveCpcl());
+        int intervals = Math.max(1, (int) Math.ceil(cpcl / 5.0));
+        int lastCol = intervals + 1;
+        s.colWidths = new double[lastCol];
+        s.colWidths[0] = 24;
+        for (int i = 1; i < lastCol; i++) s.colWidths[i] = 3.2;
+        s.freezeRow = 4;
+        s.freezeCol = 2;
+        s.printTitleRows = 3;
+        titleBlock(s, st, label + (p.poktan == null || p.poktan.isEmpty()
+                        ? "" : " — " + p.poktan),
+                "Strip Map per 5 m • STA " + Logic.formatSta(p.staStart) + "–"
+                        + Logic.formatSta(p.staStart + cpcl)
+                        + " • Warna langsung terlihat dan berumus dari sheet Segmen & Pengecualian. "
+                        + "Ubah STA segmen/pengecualian, warna ikut berubah otomatis.",
+                lastCol);
+        s.put(3, 1, Cell.text("Sisi / Jenis", st.header()));
+        s.rowHeights.put(3, 44.0);
+        for (int i = 0; i < intervals; i++) {
+            double start = p.staStart + i * 5.0;
+            s.put(3, i + 2, Cell.text(Logic.formatSta(start), st.stripHeader()));
+        }
+        String[] sides = {Logic.SIDE_LEFT, Logic.SIDE_RIGHT};
+        int row = 4;
+        for (String side : sides) {
+            String sideLabel = Logic.sideLabel(side);
+            for (Model.WorkType type : p.types) {
+                s.rowHeights.put(row, 24.0);
+                s.put(row, 1, Cell.text(sideLabel + " — " + type.name, st.label()));
+                for (int i = 0; i < intervals; i++) {
+                    double start = p.staStart + i * 5.0;
+                    double end = Math.min(p.staStart + cpcl, start + 5.0);
+                    if (end <= start) end = start + 5.0;
+                    int status = stripMapStatus(p, side, type, start, end);
+                    int color = status == 3 ? p.colorExclusion
+                            : status == 1 ? type.color
+                            : status == 2 ? p.colorUnfinished : p.colorUnfilled;
+                    // Isian langsung (bukan hanya conditional formatting)
+                    // agar warna pasti tampil di Excel/WPS HP; rumus +
+                    // conditional formatting menjaga warna tetap hidup
+                    // bila Segmen/Pengecualian diedit.
+                    s.put(row, i + 2, Cell.formula(
+                            stripMapFormula(sideLabel, type.name, start, end),
+                            status, st.stripCell(color)));
+                }
+                String range = "B" + row + ":" + colName(lastCol) + row;
+                s.conditionalFills.add(new String[]{range, "3",
+                        String.valueOf(st.dxf(String.format(Locale.US, "FF%06X",
+                                p.colorExclusion & 0xFFFFFF)))});
+                s.conditionalFills.add(new String[]{range, "1",
+                        String.valueOf(st.dxf(String.format(Locale.US, "FF%06X",
+                                type.color & 0xFFFFFF)))});
+                s.conditionalFills.add(new String[]{range, "2",
+                        String.valueOf(st.dxf(String.format(Locale.US, "FF%06X",
+                                p.colorUnfinished & 0xFFFFFF)))});
+                s.conditionalFills.add(new String[]{range, "0",
+                        String.valueOf(st.dxf(String.format(Locale.US, "FF%06X",
+                                p.colorUnfilled & 0xFFFFFF)))});
+                row++;
+            }
+        }
+        int legendTitle = row + 1;
+        s.put(legendTitle, 1, Cell.text("Legenda", st.label()));
+        int legendRow = legendTitle + 1;
+        List<String> legendLabels = new ArrayList<>();
+        List<Integer> legendColors = new ArrayList<>();
+        for (Model.WorkType type : p.types) {
+            legendLabels.add(type.name);
+            legendColors.add(type.color);
+        }
+        legendLabels.add("Belum / celah");
+        legendColors.add(p.colorUnfinished);
+        legendLabels.add("Pengecualian");
+        legendColors.add(p.colorExclusion);
+        legendLabels.add("Belum diisi");
+        legendColors.add(p.colorUnfilled);
+        int col = 2;
+        for (int i = 0; i < legendLabels.size(); i++) {
+            int swatchEnd = col;
+            s.merge(legendRow, col, legendRow, swatchEnd);
+            s.put(legendRow, col, Cell.blank(st.stripCell(legendColors.get(i))));
+            int labelStart = swatchEnd + 1;
+            int labelEnd = Math.min(lastCol, labelStart + 3);
+            if (labelStart <= lastCol) {
+                s.merge(legendRow, labelStart, legendRow, labelEnd);
+                s.put(legendRow, labelStart, Cell.text(legendLabels.get(i), st.cell()));
+            }
+            col = labelEnd + 1;
+            if (col > lastCol) break;
+        }
+        int noteRow = legendRow + 2;
+        s.merge(noteRow, 1, noteRow + 1, lastCol);
+        s.put(noteRow, 1, Cell.text(
+                "Catatan: satu kolom mewakili 5 m. Batas desimal seperti STA 0+069,8 "
+                        + "tetap tercatat persis di sheet Segmen/Pengecualian; sel 5 m yang "
+                        + "tersentuh segmen/pengecualian diberi warna statusnya. Merah = celah "
+                        + "di antara segmen / belum dikerjakan, abu = belum diisi.",
+                st.note()));
+        return s;
     }
 
     // ---------- Sheet Rekap ----------
@@ -1779,7 +1985,7 @@ public final class XlsxExport {
         String[] lines = {
                 "1. Sel KUNING = isian manual, tinggal isi menyesuaikan lapangan. "
                         + "Sel HIJAU = rumus hidup, berubah otomatis — JANGAN DITIMPA. "
-                        + "Semua sheet (Lokasi, Segmen, Pengecualian, Rekap, Volume, "
+                        + "Semua sheet (Lokasi, Segmen, Pengecualian, Strip Map, Rekap, Volume, "
                         + "Sisa & Celah, Legenda) mengikuti aturan ini; baris kosong "
                         + "berumus sudah disiapkan untuk tambah data.",
                 "2. Sheet Lokasi: ubah CPCL (m) dan STA awal (m) di sel kuning. STA akhir, "
@@ -1796,28 +2002,32 @@ public final class XlsxExport {
                         + "\"Berlaku untuk jenis\" isi \"Semua jenis pekerjaan\" atau nama jenis "
                         + "dipisah titik koma (mis. Galian Tanah; Pasangan Batu). Kolom penanda "
                         + "\"Kena: ...\" di kanan terhitung rumus dan dipakai Rekap.",
-                "6. Sheet Rekap: semua angka rumus hidup. Selesai = SUMIFS panjang segmen "
+                "6. Sheet Strip Map: pita berwarna per 5 m untuk Kiri/Kanan tiap jenis. "
+                        + "Warnanya langsung terlihat dan berumus dari Segmen/Pengecualian; "
+                        + "ubah STA segmen/pengecualian, warna ikut berubah. Merah = celah "
+                        + "di antara segmen, abu gelap = pengecualian, abu terang = belum diisi.",
+                "7. Sheet Rekap: semua angka rumus hidup. Selesai = SUMIFS panjang segmen "
                         + "per sisi+jenis (Keduanya masuk kiri dan kanan). Pengecualian = "
                         + "SUMPRODUCT panjang pengecualian yang mengenai jenis itu. "
                         + "Target bersih = 2 × CPCL − pengecualian kiri − kanan. "
                         + "Sisa = target bersih − selesai. Progres = selesai ÷ target bersih.",
-                "7. PENTING — beda Excel vs aplikasi: rumus Excel menjumlah panjang segmen, "
+                "8. PENTING — beda Excel vs aplikasi: rumus Excel menjumlah panjang segmen, "
                         + "jadi segmen TUMPANG TINDIH sisi+jenis sama terhitung dobel di Excel, "
                         + "sedangkan di aplikasi digabung (tidak dobel). Kolom Peringatan di "
                         + "sheet Segmen menandai tumpang tindih. Bagian segmen di luar rentang "
                         + "STA dan bagian yang menabrak pengecualian juga tidak dipotong rumus "
                         + "Excel; di aplikasi dipotong dari rekap. Samakan datanya agar angka "
                         + "Excel dan aplikasi sama.",
-                "8. Sheet Sisa & Celah: daftar celah saat ekspor adalah catatan "
+                "9. Sheet Sisa & Celah: daftar celah saat ekspor adalah catatan "
                         + "(rumus Excel tidak membentuk ulang daftar celah dari Segmen); "
                         + "panjang/rentang/total daftar berumus, dan baris kuning kosong "
                         + "siap catatan manual. Total sisa per sisi+jenis yang hidup ada "
                         + "di Rekap. Perbarui daftar dari aplikasi bila pekerjaan berubah.",
-                "9. Mode strip map Per Tanggal Update / Keseluruhan (kumulatif) ada di "
+                "10. Mode strip map Per Tanggal Update / Keseluruhan (kumulatif) ada di "
                         + "sheet Lokasi. Kumulatif hanya menggabungkan gambar segmen yang "
                         + "nyambung di aplikasi; data segmen di Excel tetap per segmen asli "
                         + "beserta tanggal updatenya.",
-                "10. Sheet Volume: titik ukur STA diisi di sel kuning (kolom B cukup "
+                "11. Sheet Volume: titik ukur STA diisi di sel kuning (kolom B cukup "
                         + "angka STA mis. 0+025, kolom L menampilkan STA otomatis "
                         + "berumus, kolom M label tahap Pasangan Batu/Plesteran/Acian "
                         + "keterangan saja, "
@@ -1831,15 +2041,15 @@ public final class XlsxExport {
                         + "Tinggi plesteran/acian dipilih terpisah: H saja / H + t / Manual. "
                         + "Lebar atas plester/acian selalu rata a1/a2; B1/B2 tidak dipakai "
                         + "hitungan volume, plesteran, acian, maupun material.",
-                "11. Volume hanya volume terpasang (tanpa material masuk/sisa). "
+                "12. Volume hanya volume terpasang (tanpa material masuk/sisa). "
                         + "Koefisien material sel KUNING di sheet Volume bisa diedit dan "
                         + "material langsung berubah; " + Volume.SOURCE,
-                "12. Ganti nama jenis pekerjaan harus sama persis di Rekap, Segmen, "
+                "13. Ganti nama jenis pekerjaan harus sama persis di Rekap, Segmen, "
                         + "Pengecualian (Berlaku untuk jenis), dan Pengaturan Volume, "
                         + "karena rumus mencocokkan nama. Pilihan Sisi/Jenis/tinggi "
                         + "plester-acian (H saja / H + t / Manual) tersedia sebagai "
                         + "daftar turun di sel kuningnya.",
-                "13. Cetak: tiap sheet sudah landscape, fit-to-page, judul berulang, "
+                "14. Cetak: tiap sheet sudah landscape, fit-to-page, judul berulang, "
                         + "dan nomor halaman di kaki. Simpan salinan sebelum mengedit besar.",
         };
         int r = 4;
